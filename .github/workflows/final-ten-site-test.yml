@@ -1,0 +1,37 @@
+name: Final ten-site benchmark
+on:
+  push:
+    branches: [modular-extraction]
+    paths: ['.github/workflows/final-ten-site-test.yml']
+  workflow_dispatch:
+jobs:
+  benchmark:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: pip install -r requirements.txt
+      - run: |
+          mkdir -p output
+          cat > sites.csv <<'EOF'
+          company,url
+          Seven Star,https://omansevenstar.com/
+          TECS,https://www.tecsintl.com/
+          AAM,https://aamtrading.com/
+          ACIT,https://www.acitqatar.com/
+          Al Ghaith,https://www.alghaithqatar.com/
+          Al Hamad,https://ahtqatar.com/
+          Advanced Scientific,https://advancedscientific.sa.com/
+          Caltech Arabia,https://caltecharab.com/
+          TRAGS,https://www.tragsqatar.com/
+          Welltown,https://welltown.qa/
+          EOF
+          python benchmark.py sites.csv --pages 20 --region QA --render http --search-recovery --output output/benchmark_results.csv
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ten-site-csv-results
+          path: output/
