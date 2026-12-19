@@ -201,7 +201,7 @@ def sitemap_candidates(client,base,robots,origin,cap=300):
                 if len(found)>=cap: break
         except Exception:
             continue
-    return list(dict.fromkeys(found))
+    return sorted(dict.fromkeys(found), key=lambda x: (0 if KEY.search(urlsplit(x).path) or urlsplit(x).path.lower().endswith('.pdf') else 1, len(urlsplit(x).path)))
 
 def crawl(url,limit=15,region='IN',progress=lambda x:None,delay=0.35,render='auto',resume_queue=None,resume_seen=None,checkpoint=None):
     safe_url(url); p=urlsplit(url); origin=(p.scheme,p.hostname,p.port); queue=deque(resume_queue if resume_queue is not None else [url]); seen=set(resume_seen or []); results=[]; errors=[]
@@ -226,7 +226,7 @@ def crawl(url,limit=15,region='IN',progress=lambda x:None,delay=0.35,render='aut
                     if ct=='application/pdf': errors.append('PDF skipped (install PyMuPDF): '+u)
                     continue
                 rows,links=parse(body,final,region)
-                if render != 'http' and (render != 'auto' or len(BeautifulSoup(body,'html.parser').get_text(' ',strip=True)) < 250):
+                visible_text_len=len(BeautifulSoup(body,'html.parser').get_text(' ',strip=True))\n                is_js_shell=bool(re.search(r'__NEXT_DATA__|__NUXT__|ng-app|data-reactroot|id=[\"\\'](?:root|app)[\"\\']',body,re.I))\n                if render != 'http' and (render != 'auto' or visible_text_len < 1200 or is_js_shell):
                     try:
                         from adapters import fetch_rendered
                         rendered, adapter = fetch_rendered(final, render)
