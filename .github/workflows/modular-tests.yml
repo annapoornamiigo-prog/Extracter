@@ -1,0 +1,19 @@
+name: Modular extraction regression
+on:
+  push:
+    branches: [modular-extraction]
+  workflow_dispatch:
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: pip install -r requirements.txt pytest
+      - name: Verify original engine unchanged
+        run: git diff --exit-code d94192be58bddabe43ea12175f11fc243b0f1f83 HEAD -- engine.py
+      - run: python -m pytest -q
