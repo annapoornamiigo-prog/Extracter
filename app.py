@@ -9,6 +9,7 @@ from offline_html import extract_html
 from final_output import export_final
 from raw_recovery import recover_contacts, merge_recovery
 from extraction_methods import extract_with_fallback
+from search_discovery import recover_indexed
 
 st.set_page_config(page_title='ExtractFlow',page_icon='🧭',layout='wide')
 from auth import require_login
@@ -19,6 +20,7 @@ mode=st.sidebar.radio('Module',['Web Extractor','Employee Identifier'])
 region=st.sidebar.text_input('Phone country (ISO)','IN').upper().strip() or 'IN'
 limit=st.sidebar.slider('Maximum pages per website',1,100,25)
 render=st.sidebar.selectbox('Rendering engine',['auto','http','playwright','crawl4ai','scrapling'],help='Optional engines require their packages; HTTPX is the baseline.')
+search_recovery=st.sidebar.checkbox('Search-based contact recovery',value=False,help='Use indexed public snippets when direct extraction finds no email or phone; candidates are unverified.')
 fallback=st.sidebar.checkbox('Optional browser fallback',value=False,help='Only after an empty, error-free HTTP result; never retries access blocks.')
 st.sidebar.divider(); st.sidebar.subheader('Saved extraction jobs')
 jobs=storage.history()
@@ -59,6 +61,10 @@ if st.button('Start / Resume extraction',type='primary',use_container_width=True
                     st.write(attempts)
                 else:
                     r,e=crawl(u,limit,region,lambda msg:status.write(msg),render=render,resume_queue=q,resume_seen=v,checkpoint=checkpoint)
+                if search_recovery and not any(x.get('email') or x.get('phone') for x in r):
+                    extra, search_errors = recover_indexed(u,region=region)
+                    r = r + extra
+                    e = list(e) + search_errors
                 r=[dict(x,input_url=u) for x in r]
                 all_records.extend(r); all_errors.extend(e)
             except Exception as exc: all_errors.append(f'{u}: {exc}')
