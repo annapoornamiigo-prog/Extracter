@@ -266,7 +266,10 @@ def crawl(url,limit=15,region='IN',progress=lambda x:None,delay=0.35,render='aut
             u=queue.popleft(); pu=urlsplit(u)
             if u in seen or url_origin(u)!=origin: continue
             seen.add(u); progress(f'Scanning {len(seen)}: {u}')
-            if not robots.can_fetch(UA,u): errors.append('Robots disallowed: '+u); continue
+            if not robots.can_fetch(UA,u):
+                errors.append('Robots disallowed: '+u)
+                if checkpoint: checkpoint(list(queue), sorted(seen), dedup(results), list(errors))
+                continue
             try:
                 final,body,ct=fetch(c,u)
                 if url_origin(final)!=origin: errors.append('Cross-origin redirect skipped: '+u); continue
@@ -295,8 +298,9 @@ def crawl(url,limit=15,region='IN',progress=lambda x:None,delay=0.35,render='aut
                 errors.append(f'{u}: {e}')
                 break
             except Exception as e: errors.append(f'{u}: {e}')
-            if checkpoint: checkpoint(list(queue), sorted(seen), dedup(results), list(errors))
-            time.sleep(max(0,min(delay,3)))
+            finally:
+                if checkpoint: checkpoint(list(queue), sorted(seen), dedup(results), list(errors))
+                time.sleep(max(0,min(delay,3)))
     return dedup(results),errors
 
 def public_search_discovery(name, company, endpoint=None):
