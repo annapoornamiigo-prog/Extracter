@@ -1,0 +1,44 @@
+name: Seven Star access diagnostic
+on:
+  push:
+    paths: ['.github/workflows/seven-star-diagnostic.yml']
+  workflow_dispatch:
+jobs:
+  diagnose:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install -r requirements.txt
+      - name: Diagnose access and run engine
+        run: |
+          python - <<'PY'
+          import httpx,json
+          from engine import UA,crawl
+          from exporters import export_csv
+          from pathlib import Path
+          base='https://omansevenstar.com/'
+          report=[]
+          with httpx.Client(headers={'User-Agent':UA},timeout=20,follow_redirects=False,trust_env=False) as c:
+              for url in [base+'robots.txt',base]:
+                  try:
+                      r=c.get(url)
+                      report.append({'url':url,'status':r.status_code,'headers':{k:v for k,v in r.headers.items() if k in ('server','content-type','location','cf-mitigated','retry-after')},'body_preview':r.text[:300]})
+                  except Exception as e:
+                      report.append({'url':url,'error':str(e)})
+          rows,errors=crawl(base,5,'OM',render='http')
+          report.append({'records':len(rows),'errors':errors,'expected_email_found':any(r.get('email')=='info@omansevenstar.com' for r in rows),'expected_phone_found':any(r.get('phone')=='+96890155212' for r in rows)})
+          Path('diagnostic.json').write_text(json.dumps(report,indent=2))
+          Path('seven_star.csv').write_bytes(export_csv(rows))
+          print(json.dumps(report,indent=2))
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: seven-star-diagnostic
+          path: |
+            diagnostic.json
+            seven_star.csv
