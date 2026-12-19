@@ -1,0 +1,22 @@
+services:
+  - type: web
+    name: extractflow
+    runtime: python
+    plan: starter
+    region: singapore
+    buildCommand: pip install -r requirements.txt
+    startCommand: streamlit run app.py --server.address 0.0.0.0 --server.port $PORT
+    healthCheckPath: /_stcore/health
+    envVars:
+      - key: EXTRACTFLOW_ENV
+        value: production
+      - key: EXTRACTFLOW_PASSWORD
+        sync: false
+      - key: EXTRACTFLOW_DB_PATH
+        value: /var/data/extractflow.sqlite3
+      - key: SEARXNG_URL
+        sync: false
+    disk:
+      name: extractflow-data
+      mountPath: /var/data
+      sizeGB: 1
