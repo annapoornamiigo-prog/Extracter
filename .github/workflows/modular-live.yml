@@ -1,0 +1,25 @@
+name: Modular 10-company comparison
+on:
+  push:
+    branches: [modular-extraction]
+    paths: ['.github/workflows/modular-live.yml']
+  workflow_dispatch:
+jobs:
+  compare:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        method: [baseline, newer]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: pip install -r requirements.txt
+      - run: mkdir -p results && python benchmark.py benchmark_miigo_10.csv --pages 20 --max-sites 10 --render http --method ${{ matrix.method }} --output results/benchmark_results.csv
+      - uses: actions/upload-artifact@v4
+        with:
+          name: modular-${{ matrix.method }}-results
+          path: results/*.csv
+          if-no-files-found: error
