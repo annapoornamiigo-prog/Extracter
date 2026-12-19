@@ -31,8 +31,8 @@ def main():
     Path(a.output).with_name('extracted_records.csv').write_bytes(export_csv(extracted))
     Path(a.output).with_name('useful_contacts.csv').write_bytes(export_csv(clean_contacts(extracted,a.region)))
     Path(a.output).with_name('company_summary.csv').write_bytes(export_csv(consolidate(extracted,a.region)))
-    from raw_recovery import recover_contacts
-    recovered = recover_contacts(extracted, a.region)
+    from raw_recovery import recover_contacts, merge_recovery
+    recovered = merge_recovery(extracted, recover_contacts(extracted, a.region), a.region)
     Path(a.output).with_name('recovered_contacts.csv').write_bytes(export_final(recovered))
     Path(a.output).with_name('ExtractFlow_Final.csv').write_bytes(export_final(extracted + recovered))
     print('Recovered labelled contact candidates:', len(recovered))
