@@ -1,0 +1,30 @@
+name: ExtractFlow 50-site live benchmark
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'benchmark_50_companies.csv'
+      - 'benchmark.py'
+      - 'engine.py'
+      - '.github/workflows/live-benchmark.yml'
+  workflow_dispatch:
+jobs:
+  benchmark:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install --upgrade pip
+      - run: pip install -r requirements.txt
+      - name: Run 50-site benchmark
+        run: python benchmark.py benchmark_50_companies.csv --max-sites 50 --pages 2 --render http --output benchmark_results.csv
+      - name: Upload benchmark report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: extractflow-50-site-benchmark
+          path: benchmark_results.csv
+          if-no-files-found: warn
