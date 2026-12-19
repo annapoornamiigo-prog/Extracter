@@ -121,3 +121,13 @@ class CoreTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+def test_cloudflare_challenge_detection():
+    import httpx
+    import pytest
+    from engine import check_challenge, WebsiteChallengeError
+    with pytest.raises(WebsiteChallengeError, match='BLOCKED_CHALLENGE'):
+        check_challenge(httpx.Response(403, headers={'cf-mitigated':'challenge'}))
+    check_challenge(httpx.Response(200))
+    check_challenge(httpx.Response(403))
