@@ -8,9 +8,14 @@ def discover_pages(website, search, max_results=5):
     if not host: raise ValueError('Website hostname required')
     host=host.lower().removeprefix('www.')
     found={}
-    for topic in TOPICS:
-        query=f'site:{host} {topic}'
-        for hit in search(query,max_results):
+    failures=[]
+    for query in [f'site:{host} {topic}' for topic in TOPICS]+[f'{host} contact',host]:
+        try:
+            hits=list(search(query,max_results))
+        except Exception as exc:
+            failures.append(str(exc))
+            continue
+        for hit in hits:
             url=urldefrag(hit.get('href') or hit.get('url') or '')[0]
             try:
                 p=urlsplit(url)
@@ -21,6 +26,8 @@ def discover_pages(website, search, max_results=5):
                 continue
             if url not in found:
                 found[url]={'url':url,'title':hit.get('title',''),'snippet':hit.get('body') or hit.get('snippet',''),'query':query,'status':'Indexed candidate; not independently verified'}
+    if not found and failures:
+        raise RuntimeError('; '.join(dict.fromkeys(failures)))
     return list(found.values())
 
 
