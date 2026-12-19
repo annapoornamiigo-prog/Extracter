@@ -20,6 +20,13 @@ def url_origin(url):
     except ValueError as e: raise ValueError(f'Invalid URL authority or port: {e}')
     return (p.scheme,p.hostname,port)
 
+def same_origin(url, origin):
+    try:
+        p=urlsplit(url)
+        return p.scheme in ('http','https') and not p.username and not p.password and url_origin(url)==origin
+    except ValueError:
+        return False
+
 def safe_url(url):
     p=urlsplit(url)
     if p.scheme not in ('http','https') or not p.hostname or p.username or p.password: raise ValueError('Enter a public HTTP(S) URL')
@@ -235,20 +242,24 @@ def sitemap_candidates(client,base,robots,origin,cap=300):
         sm=seeds.pop(0)
         try:
             ps=urlsplit(sm)
-            if url_origin(sm)!=origin or not robots.can_fetch(UA,sm): continue
+            if not same_origin(sm,origin) or not robots.can_fetch(UA,sm): continue
             if sm in seen_maps: continue
             seen_maps.add(sm)
             _,body,ct=fetch(client,sm)
             if 'xml' not in ct and not body.lstrip().startswith('<?xml') and '<urlset' not in body[:500] and '<sitemapindex' not in body[:500]: continue
             root=ET.fromstring(body)
+            is_index=root.tag.split('}')[-1].lower()=='sitemapindex'
             for loc in root.iter():
                 if loc.tag.split('}')[-1].lower()!='loc': continue
                 target=(loc.text or '').strip()
                 if not target: continue
+                if not same_origin(target,origin): continue
                 tp=urlsplit(target)
-                if url_origin(target)!=origin: continue
-                if tp.path.lower().endswith('.xml') and len(seen_maps)+len(seeds)<5: seeds.append(target)
-                elif robots.can_fetch(UA,target): found.append(target)
+                if is_index:
+                    if len(seen_maps)+len(seeds)<5: seeds.append(target)
+                    continue
+                if tp.path.lower().endswith(('.xml','.xml.gz')): continue
+                if robots.can_fetch(UA,target): found.append(target)
                 if len(found)>=cap: break
         except Exception:
             continue
@@ -263,8 +274,8 @@ def crawl(url,limit=15,region='IN',progress=lambda x:None,delay=0.35,render='aut
             for sitemap_url in sitemap_candidates(c,url,robots,origin):
                 if sitemap_url not in queue and len(queue)<500: queue.append(sitemap_url)
         while queue and len(seen)<max(1,min(int(limit),100)):
-            u=queue.popleft(); pu=urlsplit(u)
-            if u in seen or url_origin(u)!=origin: continue
+            u=queue.popleft()
+            if u in seen or not same_origin(u,origin): continue
             seen.add(u); progress(f'Scanning {len(seen)}: {u}')
             if not robots.can_fetch(UA,u):
                 errors.append('Robots disallowed: '+u)
@@ -291,9 +302,11 @@ def crawl(url,limit=15,region='IN',progress=lambda x:None,delay=0.35,render='aut
                         progress(f'Rendered with {adapter}: {final}')
                     except Exception as adapter_error: errors.append(f'Dynamic rendering unavailable for {final}: {adapter_error}')
                 results.extend(rows)
-                for link in sorted(links, key=lambda x: (0 if re.search(r'contact|leadership|management|team|people|about|directory|staff|support|location|branch',urlsplit(x).path,re.I) else 1, len(x))):
+                for link in sorted((x for x in links if same_origin(x,origin)), key=lambda x: (0 if re.search(r'contact|leadership|management|team|people|about|directory|staff|support|location|branch',urlsplit(x).path,re.I) else 1, len(x))):
                     lp=urlsplit(link)
-                    if (lp.scheme,lp.hostname,lp.port)==origin and (KEY.search(lp.path) or lp.path.lower().endswith('.pdf')) and link not in seen and len(queue)<500: queue.append(link)
+                    if (KEY.search(lp.path) or lp.path.lower().endswith('.pdf')) and link not in seen and len(queue)<500:
+                        if link in queue: queue.remove(link)
+                        queue.appendleft(link)
             except WebsiteChallengeError as e:
                 errors.append(f'{u}: {e}')
                 break
