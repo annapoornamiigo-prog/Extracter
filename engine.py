@@ -11,7 +11,7 @@ from intelligence import cards
 UA='ExtractFlow/0.3 (+local business contact research)'
 EMAIL=re.compile(r'[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}',re.I)
 KEY=re.compile(r'contact|team|staff|people|about|management|leadership|director|branch|partner|distributor|directory|who-we-are|our-',re.I)
-FIELDS=['type','name','designation','company','email','phone','linkedin','website','source','status']
+FIELDS=['type','name','designation','company','email','phone','linkedin','instagram','facebook','twitter','youtube','whatsapp','tiktok','pinterest','threads','other_social','website','source','status']
 MAX_BYTES=4_000_000
 
 def url_origin(url):
@@ -167,6 +167,13 @@ def parse(html,url,region='IN'):
         if p.scheme not in ('http','https'): continue
         links.append(link)
         out.append(row(type='link',name=label,website=link,source=url,status='Hyperlink'))
+        host=(p.hostname or '').lower()
+        platforms={'linkedin':'linkedin.com','instagram':'instagram.com','facebook':'facebook.com','twitter':'twitter.com','youtube':'youtube.com','whatsapp':'whatsapp.com','tiktok':'tiktok.com','pinterest':'pinterest.com','threads':'threads.net'}
+        platform=next((k for k,d in platforms.items() if host==d or host.endswith('.'+d)),None)
+        if host in ('x.com','www.x.com'): platform='twitter'
+        if host in ('wa.me','youtu.be'): platform='whatsapp' if host=='wa.me' else 'youtube'
+        if platform and p.path not in ('','/'):
+            out.append(row(type='social_link',name=label,website=link,source=url,status='Published social link; ownership unverified',**{platform:link}))
         if p.hostname and (p.hostname=='linkedin.com' or p.hostname.endswith('.linkedin.com')) and p.path.startswith(('/in/','/company/')):
             out.append(row(type='profile_link',linkedin=link.split('?')[0],source=url,status='LinkedIn URL; identity unverified'))
     for img in s.select('img[src]')[:500]:
