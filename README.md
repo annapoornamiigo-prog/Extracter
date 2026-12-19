@@ -33,3 +33,6 @@ Build `docker build -t extractflow .`; run with persistent storage: `docker run 
 - Production exposure requires authentication, tenant isolation, durable background workers, database backups, monitoring, abuse controls and privacy review.
 - PyMuPDF is AGPL-3.0/commercial dual-licensed; review licensing before proprietary distribution.
 - LinkedIn enrichment is based on user-provided profile details and public search results, not authenticated LinkedIn scraping.
+
+## Render deployment (persistent storage)
+A Render Blueprint is included in `render.yaml`. It provisions a persistent-disk web service (Starter plan, 1 GB disk), which is a paid configuration. Do not deploy until you have reviewed current Render pricing. During Blueprint setup, supply a strong `EXTRACTFLOW_PASSWORD`; the app refuses production startup without it. Optional public search enrichment uses `SEARXNG_URL`. The included password gate is suitable only for a small internal pilot; use SSO/OIDC and per-user authorization before broader production use.
