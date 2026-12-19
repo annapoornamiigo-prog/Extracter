@@ -3,7 +3,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from engine import parse, dedup, safe_url
+from engine import parse, dedup, safe_url, parse_pdf_text
 from verification import verify_email, verify_phone
 
 class CoreTests(unittest.TestCase):
@@ -39,6 +39,12 @@ class CoreTests(unittest.TestCase):
         phone_rows = [r["phone"] for r in rows if r["type"] == "phone"]
         self.assertIn("+14155552671", phone_rows)
         self.assertNotIn("+911234567890", phone_rows)
+
+    def test_pdf_text_records_keep_page_source(self):
+        rows = parse_pdf_text("Contact us at info@example.org\\fSecond page content", "https://example.org/report.pdf")
+        self.assertTrue(any(r["type"] == "pdf_page_text" and "Contact us" in r["name"] for r in rows))
+        self.assertTrue(any(r["type"] == "email" and r["email"] == "info@example.org" for r in rows))
+        self.assertTrue(all(r["source"] == "https://example.org/report.pdf" for r in rows))
 
     def test_dedup(self):
         row = {"type":"person","name":"Asha Rao","source":"https://example.org"}
