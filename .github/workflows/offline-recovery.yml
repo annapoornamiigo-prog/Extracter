@@ -26,11 +26,11 @@ jobs:
           mkdir -p output
           python - <<'PY'
           import csv, pathlib, collections
-          from raw_recovery import recover_contacts
+          from raw_recovery import recover_contacts, merge_recovery
           from final_output import export_final
           p=next(pathlib.Path('input').rglob('extracted_records.csv'))
           with p.open(encoding='utf-8-sig') as f: rows=list(csv.DictReader(f))
-          recovered=recover_contacts(rows)
+          recovered=merge_recovery(rows,recover_contacts(rows))
           print('INPUT',len(rows),'RECOVERED',len(recovered),collections.Counter(r['type'] for r in recovered))
           assert any(r.get('phone')=='+97444688220' for r in recovered)
           assert any(r.get('fax')=='+97444688485' for r in recovered)
