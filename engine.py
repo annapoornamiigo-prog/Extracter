@@ -42,7 +42,7 @@ def fetch(client,url):
                 try:
                     import fitz
                     with fitz.open(stream=bytes(data),filetype='pdf') as doc:
-                        text='\\f'.join(page.get_text('text') for page in list(doc)[:50])
+                        text='\f'.join(page.get_text('text') for page in list(doc)[:50])
                     return str(r.url),text,'application/x-extractflow-pdf-text'
                 except ImportError: return str(r.url),'','application/pdf'
             return str(r.url),bytes(data).decode(r.encoding or 'utf-8',errors='replace'),ct
@@ -146,7 +146,7 @@ def parse_pdf_text(text,url,region='IN'):
         # The original bytes are parsed in fetch(); text-only fallback is retained here.
     except ImportError:
         pass
-    for i,page_text in enumerate(text.split('\\f'),1):
+    for i,page_text in enumerate(text.split('\f'),1):
         page_text=page_text.strip()
         if page_text:
             out.append(row(type='pdf_page_text',name=page_text[:12000],source=url,status=f'PDF page {i}; extracted text'))
