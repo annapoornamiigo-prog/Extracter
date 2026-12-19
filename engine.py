@@ -1,5 +1,5 @@
 """ExtractFlow public-web extraction engine. Respects robots.txt and same-origin scope."""
-import re, json, ipaddress, socket, html as htmlmod, time
+import re, json, ipaddress, socket, html as htmlmod, time, xml.etree.ElementTree as ET
 from urllib.parse import urlsplit, urljoin, urldefrag, urlencode
 from urllib.robotparser import RobotFileParser
 from collections import deque
@@ -189,9 +189,10 @@ def sitemap_candidates(client,base,robots,origin,cap=300):
             seen_maps.add(sm)
             _,body,ct=fetch(client,sm)
             if 'xml' not in ct and not body.lstrip().startswith('<?xml') and '<urlset' not in body[:500] and '<sitemapindex' not in body[:500]: continue
-            soup=BeautifulSoup(body,'xml')
-            for loc in soup.find_all('loc'):
-                target=(loc.get_text(strip=True) or '').strip()
+            root=ET.fromstring(body)
+            for loc in root.iter():
+                if loc.tag.split('}')[-1].lower()!='loc': continue
+                target=(loc.text or '').strip()
                 if not target: continue
                 tp=urlsplit(target)
                 if (tp.scheme,tp.hostname,tp.port)!=origin: continue
