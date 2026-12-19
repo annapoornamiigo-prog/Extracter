@@ -121,7 +121,7 @@ def parse(html,url,region='IN'):
     teltext=' '.join(a['href'][4:] for a in s.select('a[href^="tel:"]'))
     # Prefer explicit telephone links. Only use visible text when it is adjacent to a phone label,
     # reducing false positives from dates, IDs, prices and other numeric strings.
-    page_phone_text=' '.join(re.findall(r'(?i)(?:phone|telephone|tel\\.?|call|contact)\\s*[:：-]?\\s*([+()\\d .\\-/]{7,25})', text))
+    page_phone_text=' '.join(re.findall(r'(?i)(?:phone|telephone|tel\\.?|call|contact)\\s*[:：-]?\\s*([+()\\d ./-]{7,25})', text))
     for phone in phones(teltext+' '+page_phone_text,region):
         out.append(row(type='phone',phone=phone,source=url,status='Published phone link or labelled number; ownership not inferred'))
     # Preserve internal and external hyperlinks as structured records; crawler separately filters same-origin links.
