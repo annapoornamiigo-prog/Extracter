@@ -32,6 +32,14 @@ class CoreTests(unittest.TestCase):
         table_rows = [r for r in rows if r["type"] == "table_row"]
         self.assertTrue(any("Asha" in r["website"] for r in table_rows))
 
+    def test_phone_extraction_prefers_explicit_contact_numbers(self):
+        html = """<p>Founded in 1998, reference 1234567890, call +1 415-555-2671</p>
+        <a href="tel:+14155552671">Call us</a>"""
+        rows, _ = parse(html, "https://example.org/")
+        phone_rows = [r["phone"] for r in rows if r["type"] == "phone"]
+        self.assertIn("+14155552671", phone_rows)
+        self.assertNotIn("+911234567890", phone_rows)
+
     def test_dedup(self):
         row = {"type":"person","name":"Asha Rao","source":"https://example.org"}
         self.assertEqual(len(dedup([row,row.copy()])), 1)
