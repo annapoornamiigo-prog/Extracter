@@ -1,10 +1,12 @@
 import os
+import json
 import tempfile
 import unittest
 from pathlib import Path
 
 from engine import parse, dedup, safe_url, parse_pdf_text
 from verification import verify_email, verify_phone
+from exporters import export_csv, export_json, export_xlsx
 
 class CoreTests(unittest.TestCase):
     def test_schema_person_and_company_extraction(self):
@@ -45,6 +47,17 @@ class CoreTests(unittest.TestCase):
         self.assertTrue(any(r["type"] == "pdf_page_text" and "Contact us" in r["name"] for r in rows))
         self.assertTrue(any(r["type"] == "email" and r["email"] == "info@example.org" for r in rows))
         self.assertTrue(all(r["source"] == "https://example.org/report.pdf" for r in rows))
+
+    def test_csv_json_xlsx_exports_preserve_same_records(self):
+        records = [{"type":"email","email":"info@example.org","source":"https://example.org"},
+                   {"type":"table_row","name":"Directory","website":'{"cells":["Asha","Manager"]}',"source":"https://example.org"}]
+        csv_data = export_csv(records).decode("utf-8-sig")
+        json_data = export_json(records).decode("utf-8")
+        xlsx_data = export_xlsx(records)
+        self.assertIn("info@example.org", csv_data)
+        self.assertIn("info@example.org", json_data)
+        self.assertGreater(len(xlsx_data), 1000)
+        self.assertEqual(len(json.loads(json_data)), 2)
 
     def test_dedup(self):
         row = {"type":"person","name":"Asha Rao","source":"https://example.org"}
