@@ -207,6 +207,9 @@ def crawl(url,limit=15,region='IN',progress=lambda x:None,delay=0.35,render='aut
     with httpx.Client(headers={'User-Agent':UA,'Accept':'text/html,application/pdf;q=0.9,*/*;q=0.5'},timeout=20,trust_env=False) as c:
         try: robots=robots_for(c,url)
         except Exception as e: return [],['Robots policy unavailable; crawl stopped: '+str(e)]
+        if resume_queue is None:
+            for sitemap_url in sitemap_candidates(c,url,robots,origin):
+                if sitemap_url not in queue and len(queue)<500: queue.append(sitemap_url)
         while queue and len(seen)<max(1,min(int(limit),100)):
             u=queue.popleft(); pu=urlsplit(u)
             if u in seen or (pu.scheme,pu.hostname,pu.port)!=origin: continue
