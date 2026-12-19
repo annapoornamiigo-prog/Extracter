@@ -1,9 +1,9 @@
-import io
 import pandas as pd
 import streamlit as st
 import storage
 from engine import crawl,enrich_profile,FIELDS
 from verification import verify_record
+from exporters import export_csv, export_json, export_xlsx
 
 st.set_page_config(page_title='ExtractFlow',page_icon='🧭',layout='wide')
 from auth import require_login
@@ -81,8 +81,9 @@ if records_key in st.session_state:
         shown=df
     st.dataframe(shown,use_container_width=True,hide_index=True)
     st.caption('Exports below include all extracted records, regardless of the display filter.')
-    st.download_button('Download CSV',df.to_csv(index=False).encode('utf-8-sig'),'ExtractFlow_contacts.csv','text/csv')
-    st.download_button('Download JSON',df.to_json(orient='records',indent=2).encode(),'ExtractFlow_contacts.json','application/json')
-    buf=io.BytesIO(); df.to_excel(buf,index=False,engine='openpyxl'); st.download_button('Download Excel',buf.getvalue(),'ExtractFlow_contacts.xlsx','application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')
+    export_records=verified_records
+    st.download_button('Download CSV',export_csv(export_records),'ExtractFlow_web_extraction.csv','text/csv')
+    st.download_button('Download JSON',export_json(export_records),'ExtractFlow_web_extraction.json','application/json')
+    st.download_button('Download Excel',export_xlsx(export_records),'ExtractFlow_web_extraction.xlsx','application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')
     with st.expander('Errors and source limitations'): st.write(st.session_state.get(errors_key,[]))
     st.caption('Pause/resume is checkpoint-based: completed pages and pending URLs are saved so a stopped job can be resumed. A currently executing HTTP request completes before its checkpoint.')
