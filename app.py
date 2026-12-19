@@ -4,6 +4,8 @@ import storage
 from engine import crawl,enrich_profile,FIELDS
 from verification import verify_record
 from exporters import export_csv, export_json, export_xlsx
+from contact_output import clean_contacts, consolidate
+from offline_html import extract_html
 
 st.set_page_config(page_title='ExtractFlow',page_icon='🧭',layout='wide')
 from auth import require_login
@@ -68,6 +70,17 @@ if st.button('Start / Resume extraction',type='primary',use_container_width=True
     st.session_state[records_key]=all_records; st.session_state[errors_key]=all_errors; st.session_state['active_job']=active
     st.success(f'Job #{active} saved. {len(all_records)} evidence records collected.')
 
+with st.expander('Import authorized saved HTML'):
+    offline_file=st.file_uploader('Saved HTML',type=['html','htm'])
+    offline_url=st.text_input('Original website URL',key='offline_url')
+    offline_company=st.text_input('Company name',key='offline_company')
+    if st.button('Extract saved HTML') and offline_file:
+        try:
+            imported=extract_html(offline_file.getvalue(),offline_url,offline_company,region)
+            st.session_state[records_key]=st.session_state.get(records_key,[])+imported
+            st.success(f'Added {len(imported)} records; existing records preserved.')
+        except ValueError as exc: st.error(str(exc))
+
 if records_key in st.session_state:
     verified_records=[verify_record(r, region=region, check_dns=True) for r in st.session_state[records_key]]
     df=pd.DataFrame(verified_records)
@@ -82,6 +95,10 @@ if records_key in st.session_state:
     st.dataframe(shown,use_container_width=True,hide_index=True)
     st.caption('Exports below include all extracted records, regardless of the display filter.')
     export_records=verified_records
+    clean=clean_contacts(export_records,region)
+    companies=consolidate(export_records,region)
+    st.download_button('Download useful contacts CSV',export_csv(clean),'useful_contacts.csv','text/csv')
+    st.download_button('Download company summary CSV',export_csv(companies),'company_summary.csv','text/csv')
     st.download_button('Download CSV',export_csv(export_records),'ExtractFlow_web_extraction.csv','text/csv')
     st.download_button('Download JSON',export_json(export_records),'ExtractFlow_web_extraction.json','application/json')
     st.download_button('Download Excel',export_xlsx(export_records),'ExtractFlow_web_extraction.xlsx','application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')
