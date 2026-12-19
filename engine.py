@@ -138,7 +138,7 @@ def parse(html,url,region='IN'):
         out.append(row(type='image',name=alt[:500],website=src,source=url,status='Image URL'))
     return out,links
 
-def parse_pdf_text(text,url):
+def parse_pdf_text(text,url,region='IN'):
     """Keep PDF pages and extractable tables as separate evidence-linked records."""
     out=[]
     try:
@@ -152,7 +152,7 @@ def parse_pdf_text(text,url):
             out.append(row(type='pdf_page_text',name=page_text[:12000],source=url,status=f'PDF page {i}; extracted text'))
             for email in sorted(set(EMAIL.findall(page_text))):
                 out.append(row(type='email',email=email,source=url,status=f'Published in PDF page {i}; ownership not inferred'))
-            for phone in phones(page_text,'IN'):
+            for phone in phones(page_text,region):
                 out.append(row(type='phone',phone=phone,source=url,status=f'Numbering-plan match in PDF page {i}; ownership not inferred'))
     return out
 
@@ -188,7 +188,7 @@ def crawl(url,limit=15,region='IN',progress=lambda x:None,delay=0.35,render='aut
                 final,body,ct=fetch(c,u)
                 if (urlsplit(final).scheme,urlsplit(final).hostname,urlsplit(final).port)!=origin: errors.append('Cross-origin redirect skipped: '+u); continue
                 if ct=='application/x-extractflow-pdf-text':
-                    results.extend(parse_pdf_text(body,final))
+                    results.extend(parse_pdf_text(body,final,region))
                     continue
                 if 'html' not in ct:
                     if ct=='application/pdf': errors.append('PDF skipped (install PyMuPDF): '+u)
