@@ -68,6 +68,29 @@ class CoreTests(unittest.TestCase):
         self.assertGreater(len(xlsx_data), 1000)
         self.assertEqual(len(json.loads(json_data)), 2)
 
+    def test_export_roundtrip_all_fields(self):
+        import io
+        import csv
+        from openpyxl import load_workbook
+        records = [
+            {"type":"table_row","name":"Directory – 日本","website":'{"cells":["Asha","Manager"]}',"source":"https://example.org"},
+            {"type":"phone","phone":"+919876543210","source":"https://example.org","status":"Published"},
+            {"type":"product","name":"Sensor","company":"Example","custom_field":"00123"}
+        ]
+        csv_rows=list(csv.DictReader(io.StringIO(export_csv(records).decode("utf-8-sig"))))
+        json_rows=json.loads(export_json(records))
+        ws=load_workbook(io.BytesIO(export_xlsx(records)),data_only=True).active
+        values=list(ws.values)
+        excel_rows=[dict(zip(values[0],r)) for r in values[1:]]
+        self.assertEqual(len(csv_rows),len(records))
+        self.assertEqual(len(json_rows),len(records))
+        self.assertEqual(len(excel_rows),len(records))
+        for i,record in enumerate(records):
+            for key,value in record.items():
+                self.assertEqual(csv_rows[i][key],value)
+                self.assertEqual(json_rows[i][key],value)
+                self.assertEqual(excel_rows[i][key],value)
+
     def test_dedup(self):
         row = {"type":"person","name":"Asha Rao","source":"https://example.org"}
         self.assertEqual(len(dedup([row,row.copy()])), 1)
