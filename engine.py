@@ -14,10 +14,18 @@ KEY=re.compile(r'contact|team|staff|people|about|management|leadership|director|
 FIELDS=['type','name','designation','company','email','phone','linkedin','website','source','status']
 MAX_BYTES=4_000_000
 
+def url_origin(url):
+    p=urlsplit(url)
+    try: port=p.port
+    except ValueError as e: raise ValueError(f'Invalid URL authority or port: {e}')
+    return (p.scheme,p.hostname,port)
+
 def safe_url(url):
     p=urlsplit(url)
     if p.scheme not in ('http','https') or not p.hostname or p.username or p.password: raise ValueError('Enter a public HTTP(S) URL')
-    try: infos=socket.getaddrinfo(p.hostname,p.port or (443 if p.scheme=='https' else 80),type=socket.SOCK_STREAM)
+    try: port=p.port
+    except ValueError as e: raise ValueError(f'Invalid URL authority or port: {e}')
+    try: infos=socket.getaddrinfo(p.hostname,port or (443 if p.scheme=='https' else 80),type=socket.SOCK_STREAM)
     except socket.gaierror as e: raise ValueError(f'Cannot resolve host: {e}')
     if not infos: raise ValueError('Host did not resolve')
     for item in infos:
@@ -184,7 +192,7 @@ def sitemap_candidates(client,base,robots,origin,cap=300):
         sm=seeds.pop(0)
         try:
             ps=urlsplit(sm)
-            if (ps.scheme,ps.hostname,ps.port)!=origin or not robots.can_fetch(UA,sm): continue
+            if url_origin(sm)!=origin or not robots.can_fetch(UA,sm): continue
             if sm in seen_maps: continue
             seen_maps.add(sm)
             _,body,ct=fetch(client,sm)
@@ -195,7 +203,7 @@ def sitemap_candidates(client,base,robots,origin,cap=300):
                 target=(loc.text or '').strip()
                 if not target: continue
                 tp=urlsplit(target)
-                if (tp.scheme,tp.hostname,tp.port)!=origin: continue
+                if url_origin(target)!=origin: continue
                 if tp.path.lower().endswith('.xml') and len(seen_maps)+len(seeds)<5: seeds.append(target)
                 elif robots.can_fetch(UA,target): found.append(target)
                 if len(found)>=cap: break
@@ -204,7 +212,7 @@ def sitemap_candidates(client,base,robots,origin,cap=300):
     return sorted(dict.fromkeys(found), key=lambda x: (0 if KEY.search(urlsplit(x).path) or urlsplit(x).path.lower().endswith('.pdf') else 1, len(urlsplit(x).path)))
 
 def crawl(url,limit=15,region='IN',progress=lambda x:None,delay=0.35,render='auto',resume_queue=None,resume_seen=None,checkpoint=None):
-    safe_url(url); p=urlsplit(url); origin=(p.scheme,p.hostname,p.port); queue=deque(resume_queue if resume_queue is not None else [url]); seen=set(resume_seen or []); results=[]; errors=[]
+    safe_url(url); p=urlsplit(url); origin=url_origin(url); queue=deque(resume_queue if resume_queue is not None else [url]); seen=set(resume_seen or []); results=[]; errors=[]
     with httpx.Client(headers={'User-Agent':UA,'Accept':'text/html,application/pdf;q=0.9,*/*;q=0.5'},timeout=20,trust_env=False) as c:
         try: robots=robots_for(c,url)
         except Exception as e: return [],['Robots policy unavailable; crawl stopped: '+str(e)]
@@ -213,12 +221,12 @@ def crawl(url,limit=15,region='IN',progress=lambda x:None,delay=0.35,render='aut
                 if sitemap_url not in queue and len(queue)<500: queue.append(sitemap_url)
         while queue and len(seen)<max(1,min(int(limit),100)):
             u=queue.popleft(); pu=urlsplit(u)
-            if u in seen or (pu.scheme,pu.hostname,pu.port)!=origin: continue
+            if u in seen or url_origin(u)!=origin: continue
             seen.add(u); progress(f'Scanning {len(seen)}: {u}')
             if not robots.can_fetch(UA,u): errors.append('Robots disallowed: '+u); continue
             try:
                 final,body,ct=fetch(c,u)
-                if (urlsplit(final).scheme,urlsplit(final).hostname,urlsplit(final).port)!=origin: errors.append('Cross-origin redirect skipped: '+u); continue
+                if url_origin(final)!=origin: errors.append('Cross-origin redirect skipped: '+u); continue
                 if ct=='application/x-extractflow-pdf-text':
                     results.extend(parse_pdf_text(body,final,region))
                     continue
