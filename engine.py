@@ -1,0 +1,175 @@
+"""ExtractFlow public-web extraction engine. Respects robots.txt and same-origin scope."""
+import re, json, ipaddress, socket, html as htmlmod, time
+from urllib.parse import urlsplit, urljoin, urldefrag, urlencode
+from urllib.robotparser import RobotFileParser
+from collections import deque
+import httpx
+from bs4 import BeautifulSoup
+import phonenumbers
+from intelligence import cards
+
+UA='ExtractFlow/0.3 (+local business contact research)'
+EMAIL=re.compile(r'[A-Z0-9._%+-]+@[A-Z0-9.-]+\\.[A-Z]{2,}',re.I)
+KEY=re.compile(r'contact|team|staff|people|about|management|leadership|director|branch|partner|distributor|directory|who-we-are|our-',re.I)
+FIELDS=['type','name','designation','company','email','phone','linkedin','website','source','status']
+MAX_BYTES=4_000_000
+
+def safe_url(url):
+    p=urlsplit(url)
+    if p.scheme not in ('http','https') or not p.hostname or p.username or p.password: raise ValueError('Enter a public HTTP(S) URL')
+    try: infos=socket.getaddrinfo(p.hostname,p.port or (443 if p.scheme=='https' else 80),type=socket.SOCK_STREAM)
+    except socket.gaierror as e: raise ValueError(f'Cannot resolve host: {e}')
+    if not infos: raise ValueError('Host did not resolve')
+    for item in infos:
+        ip=ipaddress.ip_address(item[4][0])
+        if not ip.is_global: raise ValueError('Non-public network addresses are not allowed')
+    return url
+
+def fetch(client,url):
+    for _ in range(6):
+        safe_url(url)
+        with client.stream('GET',url,follow_redirects=False) as r:
+            if r.is_redirect:
+                loc=r.headers.get('location')
+                if not loc: raise ValueError('Redirect missing destination')
+                url=urljoin(url,loc); continue
+            r.raise_for_status(); data=bytearray()
+            for chunk in r.iter_bytes():
+                data.extend(chunk)
+                if len(data)>MAX_BYTES: raise ValueError('Page exceeds 4 MB size limit')
+            ct=r.headers.get('content-type','').lower()
+            if 'application/pdf' in ct or urlsplit(str(r.url)).path.lower().endswith('.pdf'):
+                try:
+                    import fitz
+                    with fitz.open(stream=bytes(data),filetype='pdf') as doc:
+                        text=' '.join(page.get_text() for page in list(doc)[:50])
+                    return str(r.url),'<html><body>'+htmlmod.escape(text)+'</body></html>','text/html'
+                except ImportError: return str(r.url),'','application/pdf'
+            return str(r.url),bytes(data).decode(r.encoding or 'utf-8',errors='replace'),ct
+    raise ValueError('Too many redirects')
+
+def row(**kwargs): return {k:kwargs.get(k,'') for k in FIELDS}
+def scalar(v): return v if isinstance(v,str) else ''
+def phones(text,region):
+    found=set()
+    for m in phonenumbers.PhoneNumberMatcher(text,region):
+        if phonenumbers.is_valid_number(m.number): found.add(phonenumbers.format_number(m.number,phonenumbers.PhoneNumberFormat.E164))
+    return sorted(found)
+def nodes(obj):
+    if isinstance(obj,dict):
+        yield obj
+        for v in obj.values(): yield from nodes(v)
+    elif isinstance(obj,list):
+        for v in obj: yield from nodes(v)
+def parse(html,url,region='IN'):
+    s=BeautifulSoup(html,'html.parser'); out=cards(html,url,row,phones,region)
+    for script in s.select('script[type="application/ld+json"]'):
+        try: data=json.loads(script.get_text())
+        except (ValueError,TypeError): continue
+        for n in nodes(data):
+            types=n.get('@type',[]); types=[types] if isinstance(types,str) else types
+            kind='person' if 'Person' in types else 'company' if any(t in types for t in ['Organization','LocalBusiness','Corporation','ProfessionalService']) else ''
+            if not kind or not scalar(n.get('name')): continue
+            works=n.get('worksFor',{}); company=scalar(works.get('name')) if isinstance(works,dict) else scalar(works)
+            links=n.get('sameAs',[]); links=[links] if isinstance(links,str) else links
+            out.append(row(type=kind,name=n['name'],designation=scalar(n.get('jobTitle')),company=company,email=scalar(n.get('email')).removeprefix('mailto:'),phone=scalar(n.get('telephone')),linkedin=next((x for x in links if isinstance(x,str) and 'linkedin.com/' in x),''),website=scalar(n.get('url')),source=url,status='Published structured data'))
+    for tag in s.select('script,style,noscript'): tag.decompose()
+    text=s.get_text(' ',strip=True)
+    for email in sorted(set(EMAIL.findall(text)+[a['href'][7:].split('?')[0] for a in s.select('a[href^="mailto:"]') if EMAIL.fullmatch(a['href'][7:].split('?')[0])])):
+        out.append(row(type='unassigned contact',email=email,source=url,status='Published; owner unverified'))
+    teltext=' '.join(a['href'][4:] for a in s.select('a[href^="tel:"]'))
+    for phone in phones(text+' '+teltext,region): out.append(row(type='unassigned contact',phone=phone,source=url,status='Published; owner unverified'))
+    for a in s.select('a[href]'):
+        link=urljoin(url,a['href']); p=urlsplit(link)
+        if p.hostname and (p.hostname=='linkedin.com' or p.hostname.endswith('.linkedin.com')) and p.path.startswith(('/in/','/company/')):
+            out.append(row(type='profile link',linkedin=link.split('?')[0],source=url,status='Published link; identity unverified'))
+    links=[]
+    for a in s.select('a[href]'):
+        link=urldefrag(urljoin(url,a['href']))[0]
+        if urlsplit(link).scheme in ('http','https'): links.append(link)
+    return out,links
+
+def dedup(rows):
+    seen={}
+    for r in rows:
+        key=tuple((r.get(k,'') or '').strip().casefold() for k in FIELDS)
+        seen[key]=r
+    return list(seen.values())
+
+def robots_for(client,base):
+    rp=RobotFileParser(); ru=urljoin(base,'/robots.txt')
+    try:
+        _,body,ct=fetch(client,ru)
+        if ct.startswith('text/html'): raise ValueError('robots.txt returned HTML')
+        rp.parse(body.splitlines())
+    except httpx.HTTPStatusError as e:
+        if e.response.status_code==404: rp.parse([])
+        else: raise RuntimeError('Robots policy unavailable: '+str(e))
+    return rp
+
+def crawl(url,limit=15,region='IN',progress=lambda x:None,delay=0.35,render='auto',resume_queue=None,resume_seen=None,checkpoint=None):
+    safe_url(url); p=urlsplit(url); origin=(p.scheme,p.hostname,p.port); queue=deque(resume_queue if resume_queue is not None else [url]); seen=set(resume_seen or []); results=[]; errors=[]
+    with httpx.Client(headers={'User-Agent':UA,'Accept':'text/html,application/pdf;q=0.9,*/*;q=0.5'},timeout=20,trust_env=False) as c:
+        try: robots=robots_for(c,url)
+        except Exception as e: return [],['Robots policy unavailable; crawl stopped: '+str(e)]
+        while queue and len(seen)<max(1,min(int(limit),100)):
+            u=queue.popleft(); pu=urlsplit(u)
+            if u in seen or (pu.scheme,pu.hostname,pu.port)!=origin: continue
+            seen.add(u); progress(f'Scanning {len(seen)}: {u}')
+            if not robots.can_fetch(UA,u): errors.append('Robots disallowed: '+u); continue
+            try:
+                final,body,ct=fetch(c,u)
+                if (urlsplit(final).scheme,urlsplit(final).hostname,urlsplit(final).port)!=origin: errors.append('Cross-origin redirect skipped: '+u); continue
+                if 'html' not in ct:
+                    if ct=='application/pdf': errors.append('PDF skipped (install PyMuPDF): '+u)
+                    continue
+                rows,links=parse(body,final,region)
+                if render != 'http' and (render != 'auto' or len(BeautifulSoup(body,'html.parser').get_text(' ',strip=True)) < 250):
+                    try:
+                        from adapters import fetch_rendered
+                        rendered, adapter = fetch_rendered(final, render)
+                        rows2, links2 = parse(rendered, final, region)
+                        if len(rows2) > len(rows): rows, links = rows2, list(set(links+links2))
+                        progress(f'Rendered with {adapter}: {final}')
+                    except Exception as adapter_error: errors.append(f'Dynamic rendering unavailable for {final}: {adapter_error}')
+                results.extend(rows)
+                for link in links:
+                    lp=urlsplit(link)
+                    if (lp.scheme,lp.hostname,lp.port)==origin and (KEY.search(lp.path) or lp.path.lower().endswith('.pdf')) and link not in seen and len(queue)<500: queue.append(link)
+            except Exception as e: errors.append(f'{u}: {e}')
+            if checkpoint: checkpoint(list(queue), sorted(seen), dedup(results), list(errors))
+            time.sleep(max(0,min(delay,3)))
+    return dedup(results),errors
+
+def public_search_discovery(name, company, endpoint=None):
+    """Discover public result URLs via an operator-configured SearXNG instance."""
+    import os
+    endpoint=(endpoint or os.getenv('SEARXNG_URL','')).strip().rstrip('/')
+    if not endpoint or not name or not company: return [], ['SearXNG discovery not configured or missing name/company.']
+    try:
+        safe_url(endpoint)
+        with httpx.Client(timeout=12,trust_env=False,headers={'User-Agent':UA}) as client:
+            response=client.get(endpoint+'/search?'+urlencode({'q':f'"{name}" "{company}" contact email phone','format':'json'}))
+            response.raise_for_status(); payload=response.json()
+        results=[]
+        for item in payload.get('results',[])[:10]:
+            link=item.get('url','')
+            try: safe_url(link)
+            except Exception: continue
+            results.append(row(type='public search result',name=name,company=company,website=link,source=link,status='Public search candidate; verify identity and source'))
+        return results, []
+    except Exception as exc: return [], [f'Public search discovery failed: {exc}']
+
+def enrich_profile(profile,name,company,website,region='IN',limit=10,progress=lambda x:None):
+    p=urlsplit(profile)
+    if p.scheme!='https' or not p.hostname or not (p.hostname=='linkedin.com' or p.hostname.endswith('.linkedin.com')) or not p.path.startswith('/in/'):
+        raise ValueError('Enter a valid LinkedIn profile URL')
+    results=[row(type='person',name=name,company=company,linkedin=profile,website=website,status='User supplied; identity unverified')]; errors=[]
+    discovered, search_errors = public_search_discovery(name,company); results.extend(discovered); errors.extend(search_errors)
+    if website:
+        records,errors=crawl(website,limit,region,progress)
+        for r in records:
+            if r['type']=='person' and name and r['name'].casefold().strip()==name.casefold().strip():
+                r['linkedin']=profile; r['status']='Published name match; profile association requires review'; results.append(r)
+            elif r['type'] in ('company','unassigned contact','profile link'): results.append(r)
+    return dedup(results),errors
