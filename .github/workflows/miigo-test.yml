@@ -23,3 +23,4 @@ jobs:
           path: |
             benchmark_results.csv
             extracted_records.csv
+            useful_contacts.csv
