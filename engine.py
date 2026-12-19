@@ -62,31 +62,69 @@ def nodes(obj):
     elif isinstance(obj,list):
         for v in obj: yield from nodes(v)
 def parse(html,url,region='IN'):
+    """Extract page metadata, structured entities, tables, headings, links, media and contacts."""
     s=BeautifulSoup(html,'html.parser'); out=cards(html,url,row,phones,region)
+    title=s.title.get_text(' ',strip=True) if s.title else ''
+    desc=s.find('meta',attrs={'name':re.compile('description',re.I)})
+    canonical=s.find('link',rel='canonical')
+    out.append(row(type='page',name=title,designation='',website=scalar(canonical.get('href')) if canonical else url,
+                   source=url,status='Page metadata; description='+ (desc.get('content','')[:1000] if desc else '')))
+    # JSON-LD: retain recognized business entities and common structured content.
+    entity_types={'Person':'person','Organization':'company','LocalBusiness':'company','Corporation':'company',
+                  'ProfessionalService':'company','Product':'product','Article':'article','NewsArticle':'article',
+                  'Event':'event','JobPosting':'job','Course':'course','Place':'place'}
     for script in s.select('script[type="application/ld+json"]'):
         try: data=json.loads(script.get_text())
         except (ValueError,TypeError): continue
         for n in nodes(data):
             types=n.get('@type',[]); types=[types] if isinstance(types,str) else types
-            kind='person' if 'Person' in types else 'company' if any(t in types for t in ['Organization','LocalBusiness','Corporation','ProfessionalService']) else ''
-            if not kind or not scalar(n.get('name')): continue
+            kind=next((entity_types[t] for t in types if t in entity_types),'')
+            if not kind: continue
+            name=scalar(n.get('name') or n.get('headline') or n.get('title'))
+            if not name: continue
             works=n.get('worksFor',{}); company=scalar(works.get('name')) if isinstance(works,dict) else scalar(works)
             links=n.get('sameAs',[]); links=[links] if isinstance(links,str) else links
-            out.append(row(type=kind,name=n['name'],designation=scalar(n.get('jobTitle')),company=company,email=scalar(n.get('email')).removeprefix('mailto:'),phone=scalar(n.get('telephone')),linkedin=next((x for x in links if isinstance(x,str) and 'linkedin.com/' in x),''),website=scalar(n.get('url')),source=url,status='Published structured data'))
-    for tag in s.select('script,style,noscript'): tag.decompose()
+            out.append(row(type=kind,name=name,designation=scalar(n.get('jobTitle')),company=company,
+                email=scalar(n.get('email')).removeprefix('mailto:'),phone=scalar(n.get('telephone')),
+                linkedin=next((x for x in links if isinstance(x,str) and 'linkedin.com/' in x),''),
+                website=scalar(n.get('url')) or scalar(n.get('image')),
+                source=url,status='JSON-LD '+','.join(types)))
+    # Tables are preserved row-by-row, including header labels.
+    for ti,table in enumerate(s.select('table')[:100],1):
+        headers=[x.get_text(' ',strip=True)[:250] for x in table.select('tr th')]
+        for ri,tr in enumerate(table.select('tr')[:1000],1):
+            cells=[x.get_text(' ',strip=True)[:1000] for x in tr.find_all(['th','td'],recursive=False)]
+            if not cells: continue
+            out.append(row(type='table_row',name=' | '.join(headers)[:500],designation='',company='',
+                website=json.dumps({'table':ti,'row':ri,'headers':headers,'cells':cells},ensure_ascii=False),
+                source=url,status='HTML table row'))
+    # Headings, visible page text, and metadata.
+    for h in s.select('h1,h2,h3,h4,h5,h6')[:250]:
+        val=h.get_text(' ',strip=True)
+        if val: out.append(row(type='heading',name=val[:500],source=url,status=h.name.upper()))
+    for meta in s.select('meta[property],meta[name]')[:300]:
+        key=meta.get('property') or meta.get('name'); value=meta.get('content','')
+        if key and value: out.append(row(type='metadata',name=key[:250],designation=value[:1000],source=url,status='HTML metadata'))
+    for tag in s.select('script,style,noscript'):
+        tag.decompose()
     text=s.get_text(' ',strip=True)
     for email in sorted(set(EMAIL.findall(text)+[a['href'][7:].split('?')[0] for a in s.select('a[href^="mailto:"]') if EMAIL.fullmatch(a['href'][7:].split('?')[0])])):
-        out.append(row(type='unassigned contact',email=email,source=url,status='Published; owner unverified'))
+        out.append(row(type='email',email=email,source=url,status='Published; ownership not inferred'))
     teltext=' '.join(a['href'][4:] for a in s.select('a[href^="tel:"]'))
-    for phone in phones(text+' '+teltext,region): out.append(row(type='unassigned contact',phone=phone,source=url,status='Published; owner unverified'))
-    for a in s.select('a[href]'):
-        link=urljoin(url,a['href']); p=urlsplit(link)
-        if p.hostname and (p.hostname=='linkedin.com' or p.hostname.endswith('.linkedin.com')) and p.path.startswith(('/in/','/company/')):
-            out.append(row(type='profile link',linkedin=link.split('?')[0],source=url,status='Published link; identity unverified'))
+    for phone in phones(text+' '+teltext,region):
+        out.append(row(type='phone',phone=phone,source=url,status='Published; ownership not inferred'))
+    # Preserve internal and external hyperlinks as structured records; crawler separately filters same-origin links.
     links=[]
-    for a in s.select('a[href]'):
-        link=urldefrag(urljoin(url,a['href']))[0]
-        if urlsplit(link).scheme in ('http','https'): links.append(link)
+    for a in s.select('a[href]')[:2000]:
+        link=urljoin(url,a['href']); p=urlsplit(link); label=a.get_text(' ',strip=True)[:500]
+        if p.scheme not in ('http','https'): continue
+        links.append(link)
+        out.append(row(type='link',name=label,website=link,source=url,status='Hyperlink'))
+        if p.hostname and (p.hostname=='linkedin.com' or p.hostname.endswith('.linkedin.com')) and p.path.startswith(('/in/','/company/')):
+            out.append(row(type='profile_link',linkedin=link.split('?')[0],source=url,status='LinkedIn URL; identity unverified'))
+    for img in s.select('img[src]')[:500]:
+        src=urljoin(url,img.get('src','')); alt=img.get('alt','').strip()
+        out.append(row(type='image',name=alt[:500],website=src,source=url,status='Image URL'))
     return out,links
 
 def dedup(rows):
