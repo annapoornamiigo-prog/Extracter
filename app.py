@@ -1,0 +1,78 @@
+import io
+import pandas as pd
+import streamlit as st
+import storage
+from engine import crawl,enrich_profile,FIELDS
+from verification import verify_record
+
+st.set_page_config(page_title='ExtractFlow',page_icon='🧭',layout='wide')
+st.title('🧭 ExtractFlow')
+st.caption('Website contact extraction and professional profile enrichment')
+mode=st.sidebar.radio('Module',['Web Extractor','LinkedIn Extractor'])
+region=st.sidebar.text_input('Phone country (ISO)','IN').upper().strip() or 'IN'
+limit=st.sidebar.slider('Maximum pages per website',1,100,25)
+render=st.sidebar.selectbox('Rendering engine',['auto','http','playwright','crawl4ai','scrapling'],help='Optional engines require their packages; HTTPX is the baseline.')
+st.sidebar.divider(); st.sidebar.subheader('Saved extraction jobs')
+jobs=storage.history()
+if jobs:
+    selected=st.sidebar.selectbox('Select job',jobs,format_func=lambda j:f"#{j[0]} · {j[2]} · {j[3]} · {j[1][:16]}")
+    if st.sidebar.button('Load job'):
+        rec,err,q,v,settings,status,saved_mode=storage.load(selected[0])
+        st.session_state['records']=rec; st.session_state['errors']=err; st.session_state['active_job']=selected[0]
+        st.session_state['resume_state']={'queue':q,'visited':v,'settings':settings,'status':status,'mode':saved_mode}
+
+if mode=='Web Extractor':
+    st.subheader('Extract from company websites')
+    urls=st.text_area('Website URLs (one per line)',height=120,placeholder='https://example.com')
+else:
+    st.subheader('LinkedIn profile enrichment')
+    st.info('Uses profile URLs supplied by you and checks the official company website for published business contacts. It does not scrape logged-in LinkedIn pages or access private member data.')
+    entries=st.text_area('One profile per line: LinkedIn URL | Full name | Company | Official website',height=150,placeholder='https://www.linkedin.com/in/example | Jane Doe | Example Ltd | https://example.com')
+
+records_key='records'; errors_key='errors'
+if st.button('Start / Resume extraction',type='primary',use_container_width=True):
+    all_records=st.session_state.get(records_key,[]); all_errors=st.session_state.get(errors_key,[])
+    active=st.session_state.get('active_job'); active_ref=[active]; resume=st.session_state.get('resume_state',{})
+    if mode=='Web Extractor':
+        inputs=[x.strip() for x in urls.splitlines() if x.strip()]
+        if not inputs: st.error('Enter at least one website URL.'); st.stop()
+        for i,u in enumerate(inputs):
+            status=st.empty(); bar=st.progress(0)
+            def checkpoint(q,v,r,e):
+                active_ref[0]=storage.save(mode,all_records+r,all_errors+e,'paused',q,v,{'url':u,'limit':limit,'region':region,'render':render},active_ref[0])
+                st.session_state['active_job']=active_ref[0]
+            try:
+                q=resume.get('queue') if resume.get('settings',{}).get('url')==u else None
+                v=resume.get('visited') if q is not None else None
+                r,e=crawl(u,limit,region,lambda msg:status.write(msg),render=render,resume_queue=q,resume_seen=v,checkpoint=checkpoint)
+                all_records.extend(r); all_errors.extend(e)
+            except Exception as exc: all_errors.append(f'{u}: {exc}')
+            bar.progress((i+1)/len(inputs))
+            active=active_ref[0]
+            active=storage.save(mode,all_records,all_errors,'completed',[],[],{'limit':limit,'region':region,'render':render},active)
+            resume={}
+    else:
+        lines=[x.strip() for x in entries.splitlines() if x.strip()]
+        if not lines: st.error('Enter profile details.'); st.stop()
+        for i,line in enumerate(lines):
+            parts=[p.strip() for p in line.split('|')]
+            if len(parts)<4: all_errors.append(f'Line {i+1}: URL | Full name | Company | Official website'); continue
+            try:
+                r,e=enrich_profile(*parts[:4],region=region,limit=limit,progress=lambda msg:st.write(msg))
+                all_records.extend(r); all_errors.extend(e)
+            except Exception as exc: all_errors.append(f'Line {i+1}: {exc}')
+        active=storage.save(mode,all_records,all_errors,'completed',[],[],{'limit':limit,'region':region,'render':render},active)
+    st.session_state[records_key]=all_records; st.session_state[errors_key]=all_errors; st.session_state['active_job']=active
+    st.success(f'Job #{active} saved. {len(all_records)} evidence records collected.')
+
+if records_key in st.session_state:
+    verified_records=[verify_record(r, region=region, check_dns=True) for r in st.session_state[records_key]]
+    df=pd.DataFrame(verified_records)
+    st.subheader('Results')
+    a,b,c=st.columns(3); a.metric('Records',len(df)); b.metric('People',int((df.type=='person').sum()) if len(df) else 0); c.metric('Companies',int((df.type=='company').sum()) if len(df) else 0)
+    st.dataframe(df,use_container_width=True,hide_index=True)
+    st.download_button('Download CSV',df.to_csv(index=False).encode('utf-8-sig'),'ExtractFlow_contacts.csv','text/csv')
+    st.download_button('Download JSON',df.to_json(orient='records',indent=2).encode(),'ExtractFlow_contacts.json','application/json')
+    buf=io.BytesIO(); df.to_excel(buf,index=False,engine='openpyxl'); st.download_button('Download Excel',buf.getvalue(),'ExtractFlow_contacts.xlsx','application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')
+    with st.expander('Errors and source limitations'): st.write(st.session_state.get(errors_key,[]))
+    st.caption('Pause/resume is checkpoint-based: completed pages and pending URLs are saved so a stopped job can be resumed. A currently executing HTTP request completes before its checkpoint.')
