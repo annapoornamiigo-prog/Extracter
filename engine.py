@@ -42,7 +42,7 @@ def fetch(client,url):
                 try:
                     import fitz
                     with fitz.open(stream=bytes(data),filetype='pdf') as doc:
-                        text=' '.join(page.get_text() for page in list(doc)[:50])
+                        text='\\f'.join(page.get_text('text') for page in list(doc)[:50])
                     return str(r.url),text,'application/x-extractflow-pdf-text'
                 except ImportError: return str(r.url),'','application/pdf'
             return str(r.url),bytes(data).decode(r.encoding or 'utf-8',errors='replace'),ct
