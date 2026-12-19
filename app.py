@@ -7,7 +7,7 @@ from exporters import export_csv, export_json, export_xlsx
 from contact_output import clean_contacts, consolidate
 from offline_html import extract_html
 from final_output import export_final
-from raw_recovery import recover_contacts
+from raw_recovery import recover_contacts, merge_recovery
 from extraction_methods import extract_with_fallback
 
 st.set_page_config(page_title='ExtractFlow',page_icon='🧭',layout='wide')
@@ -109,7 +109,7 @@ if records_key in st.session_state:
     companies=consolidate(export_records,region)
     st.download_button('Download useful contacts CSV',export_csv(clean),'useful_contacts.csv','text/csv')
     st.download_button('Download company summary CSV',export_csv(companies),'company_summary.csv','text/csv')
-    recovered = recover_contacts(export_records, region)
+    recovered = merge_recovery(export_records, recover_contacts(export_records, region), region)
     st.caption(f'Secondary recovery: {len(recovered)} labelled contact candidates (not independently verified).')
     st.download_button('Download recovered contacts CSV',export_final(recovered),'ExtractFlow_recovered.csv','text/csv')
     st.download_button('Download final structured CSV',export_final(export_records + recovered),'ExtractFlow_Final.csv','text/csv')
