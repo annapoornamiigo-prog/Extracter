@@ -22,3 +22,33 @@ def discover_pages(website, search, max_results=5):
             if url not in found:
                 found[url]={'url':url,'title':hit.get('title',''),'snippet':hit.get('body') or hit.get('snippet',''),'query':query,'status':'Indexed candidate; not independently verified'}
     return list(found.values())
+
+
+def ddgs_search(query, limit):
+    from ddgs import DDGS
+    with DDGS() as client:
+        return list(client.text(query,max_results=limit))
+
+def recover_indexed(website, company='', region='IN', search=None):
+    import re
+    import phonenumbers
+    from raw_recovery import recover_contacts
+    provider=search or ddgs_search
+    rows=[]
+    errors=[]
+    try:
+        pages=discover_pages(website,provider)
+    except Exception as exc:
+        return [], ['Search provider unavailable: '+str(exc)]
+    for page in pages:
+        base={'company':company,'input_url':website,'source':page['url'],'status':'Indexed candidate; not independently verified'}
+        rows.append(dict(base,type='link',name=page['title'],website=page['url']))
+        snippet=page['snippet']
+        if not snippet: continue
+        rows.append(dict(base,type='text',name=snippet))
+        for email in set(re.findall(r'[A-Za-z0-9._%+\-]+@[A-Za-z0-9.\-]+\.[A-Za-z]{2,}',snippet)):
+            rows.append(dict(base,type='email',email=email.lower()))
+        for row in recover_contacts([dict(base,type='text',name=snippet)],region):
+            row['status']=base['status']
+            rows.append(row)
+    return rows,errors
