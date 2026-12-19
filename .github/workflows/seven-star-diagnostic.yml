@@ -34,6 +34,7 @@ jobs:
           Path('diagnostic.json').write_text(json.dumps(report,indent=2))
           Path('seven_star.csv').write_bytes(export_csv(rows))
           print(json.dumps(report,indent=2))
+          assert rows or any('BLOCKED_CHALLENGE' in e for e in errors), 'Expected explicit challenge status or extracted data'
           PY
       - uses: actions/upload-artifact@v4
         if: always()
