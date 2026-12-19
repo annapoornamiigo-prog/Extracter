@@ -1,0 +1,43 @@
+name: Offline recovery replay
+on:
+  push:
+    branches: [modular-extraction]
+    paths: ['.github/workflows/offline-recovery.yml']
+  workflow_dispatch:
+permissions:
+  actions: read
+  contents: read
+jobs:
+  replay:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: pip install phonenumbers
+      - uses: actions/download-artifact@v4
+        with:
+          artifact-ids: '17312485665'
+          run-id: '50493618416'
+          github-token: ${{ github.token }}
+          path: input
+      - run: |
+          mkdir -p output
+          python - <<'PY'
+          import csv, pathlib, collections
+          from raw_recovery import recover_contacts
+          from final_output import export_final
+          p=next(pathlib.Path('input').rglob('extracted_records.csv'))
+          with p.open(encoding='utf-8-sig') as f: rows=list(csv.DictReader(f))
+          recovered=recover_contacts(rows)
+          print('INPUT',len(rows),'RECOVERED',len(recovered),collections.Counter(r['type'] for r in recovered))
+          assert any(r.get('phone')=='+97444688220' for r in recovered)
+          assert any(r.get('fax')=='+97444688485' for r in recovered)
+          pathlib.Path('output/recovered_contacts.csv').write_bytes(export_final(recovered))
+          pathlib.Path('output/ExtractFlow_Final.csv').write_bytes(export_final(rows+recovered))
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: offline-recovery-results
+          path: output/
