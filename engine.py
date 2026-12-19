@@ -174,6 +174,34 @@ def robots_for(client,base):
         else: raise RuntimeError('Robots policy unavailable: '+str(e))
     return rp
 
+def sitemap_candidates(client,base,robots,origin,cap=300):
+    """Discover same-origin page URLs from declared sitemap files; robots rules still apply."""
+    found=[]
+    seeds=list(robots.site_maps() or []) if hasattr(robots,'site_maps') else []
+    if not seeds: seeds=[urljoin(base,'/sitemap.xml')]
+    seen_maps=set()
+    while seeds and len(seen_maps)<5 and len(found)<cap:
+        sm=seeds.pop(0)
+        try:
+            ps=urlsplit(sm)
+            if (ps.scheme,ps.hostname,ps.port)!=origin or not robots.can_fetch(UA,sm): continue
+            if sm in seen_maps: continue
+            seen_maps.add(sm)
+            _,body,ct=fetch(client,sm)
+            if 'xml' not in ct and not body.lstrip().startswith('<?xml') and '<urlset' not in body[:500] and '<sitemapindex' not in body[:500]: continue
+            soup=BeautifulSoup(body,'xml')
+            for loc in soup.find_all('loc'):
+                target=(loc.get_text(strip=True) or '').strip()
+                if not target: continue
+                tp=urlsplit(target)
+                if (tp.scheme,tp.hostname,tp.port)!=origin: continue
+                if tp.path.lower().endswith('.xml') and len(seen_maps)+len(seeds)<5: seeds.append(target)
+                elif robots.can_fetch(UA,target): found.append(target)
+                if len(found)>=cap: break
+        except Exception:
+            continue
+    return list(dict.fromkeys(found))
+
 def crawl(url,limit=15,region='IN',progress=lambda x:None,delay=0.35,render='auto',resume_queue=None,resume_seen=None,checkpoint=None):
     safe_url(url); p=urlsplit(url); origin=(p.scheme,p.hostname,p.port); queue=deque(resume_queue if resume_queue is not None else [url]); seen=set(resume_seen or []); results=[]; errors=[]
     with httpx.Client(headers={'User-Agent':UA,'Accept':'text/html,application/pdf;q=0.9,*/*;q=0.5'},timeout=20,trust_env=False) as c:
