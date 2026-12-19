@@ -9,7 +9,7 @@ import phonenumbers
 from intelligence import cards
 
 UA='ExtractFlow/0.3 (+local business contact research)'
-EMAIL=re.compile(r'[A-Z0-9._%+-]+@[A-Z0-9.-]+\\.[A-Z]{2,}',re.I)
+EMAIL=re.compile(r'[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}',re.I)
 KEY=re.compile(r'contact|team|staff|people|about|management|leadership|director|branch|partner|distributor|directory|who-we-are|our-',re.I)
 FIELDS=['type','name','designation','company','email','phone','linkedin','website','source','status']
 MAX_BYTES=4_000_000
@@ -133,7 +133,7 @@ def crawl(url,limit=15,region='IN',progress=lambda x:None,delay=0.35,render='aut
                         progress(f'Rendered with {adapter}: {final}')
                     except Exception as adapter_error: errors.append(f'Dynamic rendering unavailable for {final}: {adapter_error}')
                 results.extend(rows)
-                for link in links:
+                for link in sorted(links, key=lambda x: (0 if re.search(r'contact|leadership|management|team|people',urlsplit(x).path,re.I) else 1, len(x))):
                     lp=urlsplit(link)
                     if (lp.scheme,lp.hostname,lp.port)==origin and (KEY.search(lp.path) or lp.path.lower().endswith('.pdf')) and link not in seen and len(queue)<500: queue.append(link)
             except Exception as e: errors.append(f'{u}: {e}')
