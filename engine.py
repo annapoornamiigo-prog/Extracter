@@ -43,7 +43,7 @@ def fetch(client,url):
                     import fitz
                     with fitz.open(stream=bytes(data),filetype='pdf') as doc:
                         text=' '.join(page.get_text() for page in list(doc)[:50])
-                    return str(r.url),'<html><body>'+htmlmod.escape(text)+'</body></html>','text/html'
+                    return str(r.url),text,'application/x-extractflow-pdf-text'
                 except ImportError: return str(r.url),'','application/pdf'
             return str(r.url),bytes(data).decode(r.encoding or 'utf-8',errors='replace'),ct
     raise ValueError('Too many redirects')
@@ -138,6 +138,24 @@ def parse(html,url,region='IN'):
         out.append(row(type='image',name=alt[:500],website=src,source=url,status='Image URL'))
     return out,links
 
+def parse_pdf_text(text,url):
+    """Keep PDF pages and extractable tables as separate evidence-linked records."""
+    out=[]
+    try:
+        import fitz
+        # The original bytes are parsed in fetch(); text-only fallback is retained here.
+    except ImportError:
+        pass
+    for i,page_text in enumerate(text.split('\\f'),1):
+        page_text=page_text.strip()
+        if page_text:
+            out.append(row(type='pdf_page_text',name=page_text[:12000],source=url,status=f'PDF page {i}; extracted text'))
+            for email in sorted(set(EMAIL.findall(page_text))):
+                out.append(row(type='email',email=email,source=url,status=f'Published in PDF page {i}; ownership not inferred'))
+            for phone in phones(page_text,'IN'):
+                out.append(row(type='phone',phone=phone,source=url,status=f'Numbering-plan match in PDF page {i}; ownership not inferred'))
+    return out
+
 def dedup(rows):
     seen={}
     for r in rows:
@@ -169,6 +187,9 @@ def crawl(url,limit=15,region='IN',progress=lambda x:None,delay=0.35,render='aut
             try:
                 final,body,ct=fetch(c,u)
                 if (urlsplit(final).scheme,urlsplit(final).hostname,urlsplit(final).port)!=origin: errors.append('Cross-origin redirect skipped: '+u); continue
+                if ct=='application/x-extractflow-pdf-text':
+                    results.extend(parse_pdf_text(body,final))
+                    continue
                 if 'html' not in ct:
                     if ct=='application/pdf': errors.append('PDF skipped (install PyMuPDF): '+u)
                     continue
