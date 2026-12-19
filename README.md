@@ -9,7 +9,7 @@ Python 3.11 or 3.12 is recommended.
 - Manual: `pip install -r requirements.txt && streamlit run app.py`
 
 ## Modules
-**Web Extractor:** accepts one or more public company URLs, checks robots.txt, restricts crawling to the submitted origin, discovers relevant contact/team/about/management pages, extracts structured Person/Organization data, staff-card candidates, published emails, phones and LinkedIn links. Records retain source URLs.
+**Web Extractor:** accepts one or more public website URLs, checks robots.txt, restricts crawling to the submitted origin, discovers relevant contact/team/about/management pages and extracts page metadata, JSON-LD entities (people, organizations, products, articles, jobs, events and places), headings, paragraphs, list items, HTML tables, hyperlinks, images, published email addresses, phone numbers and LinkedIn URLs. Every record retains its source page. Results can be filtered in the interface and exported as CSV, Excel or JSON; exports include all extracted records.
 
 **LinkedIn Extractor:** accepts `LinkedIn URL | Full name | Company | Official website`. It enriches user-supplied profile details from public company websites and optional SearXNG public search results. It does not log into or scrape authenticated LinkedIn pages or access private member data.
 
