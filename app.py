@@ -6,6 +6,7 @@ from verification import verify_record
 from exporters import export_csv, export_json, export_xlsx
 from contact_output import clean_contacts, consolidate
 from offline_html import extract_html
+from extraction_methods import extract_with_fallback
 
 st.set_page_config(page_title='ExtractFlow',page_icon='🧭',layout='wide')
 from auth import require_login
@@ -16,6 +17,7 @@ mode=st.sidebar.radio('Module',['Web Extractor','Employee Identifier'])
 region=st.sidebar.text_input('Phone country (ISO)','IN').upper().strip() or 'IN'
 limit=st.sidebar.slider('Maximum pages per website',1,100,25)
 render=st.sidebar.selectbox('Rendering engine',['auto','http','playwright','crawl4ai','scrapling'],help='Optional engines require their packages; HTTPX is the baseline.')
+fallback=st.sidebar.checkbox('Optional browser fallback',value=False,help='Only after an empty, error-free HTTP result; never retries access blocks.')
 st.sidebar.divider(); st.sidebar.subheader('Saved extraction jobs')
 jobs=storage.history()
 if jobs:
@@ -49,7 +51,13 @@ if st.button('Start / Resume extraction',type='primary',use_container_width=True
             try:
                 q=resume.get('queue') if resume.get('settings',{}).get('url')==u else None
                 v=resume.get('visited') if q is not None else None
-                r,e=crawl(u,limit,region,lambda msg:status.write(msg),render=render,resume_queue=q,resume_seen=v,checkpoint=checkpoint)
+                if fallback and q is None:
+                    r,attempts=extract_with_fallback(u,allow_browser=True,limit=limit,region=region,progress=lambda msg:status.write(msg))
+                    e=[str(err) for attempt in attempts for err in attempt['errors']]
+                    st.write(attempts)
+                else:
+                    r,e=crawl(u,limit,region,lambda msg:status.write(msg),render=render,resume_queue=q,resume_seen=v,checkpoint=checkpoint)
+                r=[dict(x,input_url=u) for x in r]
                 all_records.extend(r); all_errors.extend(e)
             except Exception as exc: all_errors.append(f'{u}: {exc}')
             bar.progress((i+1)/len(inputs))
@@ -82,7 +90,7 @@ with st.expander('Import authorized saved HTML'):
         except ValueError as exc: st.error(str(exc))
 
 if records_key in st.session_state:
-    verified_records=[verify_record(r, region=region, check_dns=True) for r in st.session_state[records_key]]
+    verified_records=[verify_record(r, region=region, check_dns=not str(r.get('status','')).startswith('Imported HTML;')) for r in st.session_state[records_key]]
     df=pd.DataFrame(verified_records)
     st.subheader('Results')
     a,b,c,d=st.columns(4); a.metric('Total extracted records',len(df)); b.metric('People',int((df.type=='person').sum()) if len(df) else 0); c.metric('Companies',int((df.type=='company').sum()) if len(df) else 0); d.metric('Tables / links',int(df.type.isin(['table_row','link']).sum()) if len(df) else 0)
