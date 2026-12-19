@@ -8,6 +8,7 @@ def main():
     ap.add_argument('input'); ap.add_argument('--pages',type=int,default=20); ap.add_argument('--region',default='IN')
     ap.add_argument('--render',default='auto'); ap.add_argument('--output',default='benchmark_results.csv'); ap.add_argument('--max-sites',type=int,default=50)
     ap.add_argument('--method',choices=['baseline','newer'],default='baseline')
+    ap.add_argument('--search-recovery',action='store_true')
     a=ap.parse_args()
     with open(a.input,newline='',encoding='utf-8-sig') as f: sites=list(csv.DictReader(f))[:max(1,min(a.max_sites,50))]
     rows=[]
@@ -16,6 +17,11 @@ def main():
         url=item.get('url','').strip(); start=time.time()
         try:
             contacts,errors=extract(url,method=a.method,limit=a.pages,region=a.region,render=a.render)
+            if a.search_recovery and not any(x.get('email') or x.get('phone') for x in contacts):
+                from search_discovery import recover_indexed
+                extra, search_errors = recover_indexed(url,item.get('company',''),a.region)
+                contacts = contacts + extra
+                errors = list(errors) + search_errors
             extracted.extend(dict(x, input_url=url,company=x.get('company') or item.get('company','')) for x in contacts)
             people=[x for x in contacts if x.get('type')=='person']; emails=[x for x in contacts if x.get('email')]; phones=[x for x in contacts if x.get('phone')]
             expected=int(item['expected_persons']) if item.get('expected_persons','').strip() else ''
