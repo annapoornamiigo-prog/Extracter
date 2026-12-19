@@ -119,8 +119,11 @@ def parse(html,url,region='IN'):
     for email in sorted(set(EMAIL.findall(text)+[a['href'][7:].split('?')[0] for a in s.select('a[href^="mailto:"]') if EMAIL.fullmatch(a['href'][7:].split('?')[0])])):
         out.append(row(type='email',email=email,source=url,status='Published; ownership not inferred'))
     teltext=' '.join(a['href'][4:] for a in s.select('a[href^="tel:"]'))
-    for phone in phones(text+' '+teltext,region):
-        out.append(row(type='phone',phone=phone,source=url,status='Published; ownership not inferred'))
+    # Prefer explicit telephone links. Only use visible text when it is adjacent to a phone label,
+    # reducing false positives from dates, IDs, prices and other numeric strings.
+    page_phone_text=' '.join(re.findall(r'(?i)(?:phone|telephone|tel\\.?|call|contact)\\s*[:：-]?\\s*([+()\\d .\\-/]{7,25})', text))
+    for phone in phones(teltext+' '+page_phone_text,region):
+        out.append(row(type='phone',phone=phone,source=url,status='Published phone link or labelled number; ownership not inferred'))
     # Preserve internal and external hyperlinks as structured records; crawler separately filters same-origin links.
     links=[]
     for a in s.select('a[href]')[:2000]:
