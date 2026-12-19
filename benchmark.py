@@ -25,11 +25,13 @@ def main():
     if rows:
         with open(a.output,'w',newline='',encoding='utf-8-sig') as f:
             w=csv.DictWriter(f,fieldnames=list(dict.fromkeys(k for r in rows for k in r))); w.writeheader(); w.writerows(rows)
+    from final_output import export_final
     from exporters import export_csv
     from pathlib import Path
     Path(a.output).with_name('extracted_records.csv').write_bytes(export_csv(extracted))
     Path(a.output).with_name('useful_contacts.csv').write_bytes(export_csv(clean_contacts(extracted,a.region)))
     Path(a.output).with_name('company_summary.csv').write_bytes(export_csv(consolidate(extracted,a.region)))
+    Path(a.output).with_name('ExtractFlow_Final.csv').write_bytes(export_final(extracted))
     print(f'Wrote {len(rows)} results to {a.output}. Recall requires supplied ground truth.')
     print('SUMMARY: '+json.dumps({'sites':len(rows),'people':sum(int(r.get('people_found',0) or 0) for r in rows),'emails':sum(int(r.get('emails_found',0) or 0) for r in rows),'phones':sum(int(r.get('phones_found',0) or 0) for r in rows),'sites_with_errors':sum(bool(r.get('errors')) and r.get('errors')!='[]' for r in rows)},ensure_ascii=False))
 if __name__=='__main__': main()
