@@ -1,7 +1,7 @@
 import pandas as pd
 import streamlit as st
 import storage
-from engine import crawl,enrich_profile,FIELDS
+from engine import crawl,enrich_profile,FIELDS,parse,dedup
 from verification import verify_record
 from exporters import export_csv, export_json, export_xlsx
 
@@ -27,6 +27,28 @@ if mode=='Web Extractor':
     st.subheader('Web Extractor — website-level data extraction')
     st.write('Enter a public website URL. ExtractFlow crawls the submitted site and relevant same-domain pages, then structures page metadata, JSON-LD entities, headings, tables, links, images, published emails and phone numbers. Export all results as CSV, Excel or JSON.')
     urls=st.text_area('Website URLs (one per line)',height=120,placeholder='https://example.com')
+    with st.expander('Import authorized saved HTML (offline extraction)'):
+        st.caption('Use a page you are authorized to save. No website requests are made during import.')
+        html_file=st.file_uploader('Saved HTML page',type=['html','htm'])
+        source_url=st.text_input('Original page URL',key='html_source_url')
+        source_company=st.text_input('Company name',key='html_company')
+        if st.button('Extract saved HTML',disabled=html_file is None):
+            from urllib.parse import urlsplit
+            if urlsplit(source_url).scheme not in ('http','https') or not urlsplit(source_url).hostname:
+                st.error('Enter the original public HTTP(S) page URL.')
+            elif html_file.size>10_000_000:
+                st.error('HTML file exceeds 10 MB.')
+            else:
+                try:
+                    imported,_=parse(html_file.getvalue().decode('utf-8',errors='replace'),source_url,region)
+                    for record in imported:
+                        if not record.get('company'): record['company']=source_company
+                        record['status']='Imported HTML; '+record.get('status','')
+                    st.session_state['records']=dedup(imported)
+                    st.session_state['errors']=[]
+                    st.success(f'Imported {len(st.session_state["records"])} records.')
+                except Exception as exc:
+                    st.error(f'HTML import failed: {exc}')
 else:
     st.subheader('Employee Identifier — profile-assisted enrichment')
     st.info('Uses profile URLs supplied by you and checks the official company website for published business contacts. It does not scrape logged-in LinkedIn pages or access private member data.')
@@ -85,5 +107,7 @@ if records_key in st.session_state:
     st.download_button('Download CSV',export_csv(export_records),'ExtractFlow_web_extraction.csv','text/csv')
     st.download_button('Download JSON',export_json(export_records),'ExtractFlow_web_extraction.json','application/json')
     st.download_button('Download Excel',export_xlsx(export_records),'ExtractFlow_web_extraction.xlsx','application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')
+    if any('BLOCKED_CHALLENGE' in e for e in st.session_state.get(errors_key,[])):
+        st.warning('Website access challenge detected. Use an authorized saved HTML file or obtain website permission.')
     with st.expander('Errors and source limitations'): st.write(st.session_state.get(errors_key,[]))
     st.caption('Pause/resume is checkpoint-based: completed pages and pending URLs are saved so a stopped job can be resumed. A currently executing HTTP request completes before its checkpoint.')
