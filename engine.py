@@ -227,7 +227,7 @@ def crawl(url,limit=15,region='IN',progress=lambda x:None,delay=0.35,render='aut
                     continue
                 rows,links=parse(body,final,region)
                 visible_text_len=len(BeautifulSoup(body,'html.parser').get_text(' ',strip=True))
-                is_js_shell=bool(re.search(r'__NEXT_DATA__|__NUXT__|ng-app|data-reactroot|id=[\"\\'](?:root|app)[\"\\']',body,re.I))
+                is_js_shell=bool(re.search(r"__NEXT_DATA__|__NUXT__|ng-app|data-reactroot|id=['\"](?:root|app)['\"]",body,re.I))
                 if render != 'http' and (render != 'auto' or visible_text_len < 1200 or is_js_shell):
                     try:
                         from adapters import fetch_rendered
