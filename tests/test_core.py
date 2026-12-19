@@ -1,0 +1,38 @@
+import os
+import tempfile
+import unittest
+from pathlib import Path
+
+from engine import parse, dedup, safe_url
+from verification import verify_email, verify_phone
+
+class CoreTests(unittest.TestCase):
+    def test_schema_person_and_company_extraction(self):
+        html = '''<html><script type="application/ld+json">
+        {"@context":"https://schema.org","@type":"Organization","name":"Example Labs","email":"info@example.org"}
+        </script><script type="application/ld+json">
+        {"@context":"https://schema.org","@type":"Person","name":"Asha Rao","jobTitle":"Quality Manager"}
+        </script></html>'''
+        rows, links = parse(html, "https://example.org/about")
+        self.assertTrue(any(x["type"] == "company" and x["name"] == "Example Labs" for x in rows))
+        self.assertTrue(any(x["type"] == "person" and x["name"] == "Asha Rao" for x in rows))
+
+    def test_dedup(self):
+        row = {"type":"person","name":"Asha Rao","source":"https://example.org"}
+        self.assertEqual(len(dedup([row,row.copy()])), 1)
+
+    def test_reject_non_http_scheme(self):
+        with self.assertRaises(ValueError):
+            safe_url("file:///etc/passwd")
+
+    def test_email_syntax(self):
+        self.assertEqual(verify_email("bad-email", check_dns=False)["status"], "invalid_format")
+        self.assertEqual(verify_email("team@example.org", check_dns=False)["status"], "syntax_valid")
+
+    def test_phone_result_is_not_claimed_as_ownership(self):
+        result = verify_phone("+14155552671", "US")
+        self.assertIn(result["status"], ("valid_format","invalid_format"))
+        self.assertIn("does not prove reachability", result["meaning"])
+
+if __name__ == "__main__":
+    unittest.main()
