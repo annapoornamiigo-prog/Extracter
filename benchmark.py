@@ -9,10 +9,12 @@ def main():
     a=ap.parse_args()
     with open(a.input,newline='',encoding='utf-8-sig') as f: sites=list(csv.DictReader(f))[:max(1,min(a.max_sites,50))]
     rows=[]
+    extracted=[]
     for i,item in enumerate(sites,1):
         url=item.get('url','').strip(); start=time.time()
         try:
             contacts,errors=crawl(url,a.pages,a.region,render=a.render)
+            extracted.extend(dict(x, input_url=url) for x in contacts)
             people=[x for x in contacts if x.get('type')=='person']; emails=[x for x in contacts if x.get('email')]; phones=[x for x in contacts if x.get('phone')]
             expected=int(item['expected_persons']) if item.get('expected_persons','').strip() else ''
             rows.append({'url':url,'people_found':len(people),'emails_found':len(emails),'phones_found':len(phones),'all_records':len(contacts),'expected_persons':expected,'person_recall_estimate':(min(len(people),expected)/expected if expected else ''),'seconds':round(time.time()-start,2),'errors':json.dumps(errors,ensure_ascii=False)})
@@ -21,6 +23,9 @@ def main():
     if rows:
         with open(a.output,'w',newline='',encoding='utf-8-sig') as f:
             w=csv.DictWriter(f,fieldnames=list(dict.fromkeys(k for r in rows for k in r))); w.writeheader(); w.writerows(rows)
+    from exporters import export_csv
+    from pathlib import Path
+    Path(a.output).with_name('extracted_records.csv').write_bytes(export_csv(extracted))
     print(f'Wrote {len(rows)} results to {a.output}. Recall requires supplied ground truth.')
     print('SUMMARY: '+json.dumps({'sites':len(rows),'people':sum(int(r.get('people_found',0) or 0) for r in rows),'emails':sum(int(r.get('emails_found',0) or 0) for r in rows),'phones':sum(int(r.get('phones_found',0) or 0) for r in rows),'sites_with_errors':sum(bool(r.get('errors')) and r.get('errors')!='[]' for r in rows)},ensure_ascii=False))
 if __name__=='__main__': main()
