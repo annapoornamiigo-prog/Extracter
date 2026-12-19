@@ -91,6 +91,13 @@ class CoreTests(unittest.TestCase):
                 self.assertEqual(json_rows[i][key],value)
                 self.assertEqual(excel_rows[i][key],value)
 
+    def test_social_platform_fields(self):
+        links={"linkedin":"https://www.linkedin.com/company/example","instagram":"https://www.instagram.com/example/","facebook":"https://www.facebook.com/example","twitter":"https://x.com/example","youtube":"https://www.youtube.com/@example","whatsapp":"https://wa.me/1234567890","tiktok":"https://www.tiktok.com/@example","pinterest":"https://www.pinterest.com/example","threads":"https://www.threads.net/@example"}
+        html="".join(f'<a href="{url}">{key}</a>' for key,url in links.items())
+        rows,_=parse(html,"https://example.org")
+        for key,url in links.items():
+            self.assertTrue(any(r.get(key)==url for r in rows),key)
+
     def test_dedup(self):
         row = {"type":"person","name":"Asha Rao","source":"https://example.org"}
         self.assertEqual(len(dedup([row,row.copy()])), 1)
