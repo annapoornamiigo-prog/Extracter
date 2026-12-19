@@ -1,4 +1,4 @@
-name: Modular 10-company comparison
+name: Latest structured CSV live validation
 on:
   push:
     branches: [modular-extraction]
@@ -10,7 +10,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        method: [baseline, newer]
+        method: [newer]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -18,6 +18,19 @@ jobs:
           python-version: '3.11'
       - run: pip install -r requirements.txt
       - run: mkdir -p results && python benchmark.py benchmark_miigo_10.csv --pages 20 --max-sites 10 --render http --method ${{ matrix.method }} --output results/benchmark_results.csv
+      - name: Validate final CSV
+        run: |
+          python - <<'PY'
+          import csv
+          from final_output import FIELDS
+          with open('results/ExtractFlow_Final.csv',encoding='utf-8-sig',newline='') as f:
+              reader=csv.DictReader(f)
+              assert tuple(reader.fieldnames)==FIELDS
+              rows=list(reader)
+          assert rows, 'No extracted records'
+          assert all(not r['Full Name'] and not r['Designation'] for r in rows if r['Record Type']!='person')
+          print('Validated rows:',len(rows),'columns:',len(FIELDS))
+          PY
       - uses: actions/upload-artifact@v4
         with:
           name: modular-${{ matrix.method }}-results
