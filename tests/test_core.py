@@ -63,6 +63,10 @@ class CoreTests(unittest.TestCase):
         row = {"type":"person","name":"Asha Rao","source":"https://example.org"}
         self.assertEqual(len(dedup([row,row.copy()])), 1)
 
+    def test_reject_malformed_url_port(self):
+        with self.assertRaises(ValueError):
+            safe_url("https://example.org:41%2061%20691%200014/contact")
+
     def test_reject_non_http_scheme(self):
         with self.assertRaises(ValueError):
             safe_url("file:///etc/passwd")
