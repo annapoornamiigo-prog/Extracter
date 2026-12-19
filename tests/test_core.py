@@ -131,3 +131,19 @@ def test_cloudflare_challenge_detection():
         check_challenge(httpx.Response(403, headers={'cf-mitigated':'challenge'}))
     check_challenge(httpx.Response(200))
     check_challenge(httpx.Response(403))
+
+
+def test_offline_html_import_cli(tmp_path, monkeypatch):
+    import csv, sys
+    from import_html import main
+    source=tmp_path/'fixture.html'
+    source.write_text('<html><title>Seven Star fixture</title><body><a href="mailto:info@omansevenstar.com">Email</a><a href="tel:+96890155212">Phone</a><a href="https://wa.me/96891285602">WhatsApp</a></body></html>')
+    output=tmp_path/'output.csv'
+    monkeypatch.setattr(sys,'argv',['import_html',str(source),'--url','https://omansevenstar.com/','--company','Seven Star LLC','--region','OM','--output',str(output)])
+    main()
+    with output.open(encoding='utf-8-sig',newline='') as f:
+        rows=list(csv.DictReader(f))
+    assert any(r['email']=='info@omansevenstar.com' for r in rows)
+    assert any(r['phone']=='+96890155212' for r in rows)
+    assert any('wa.me/96891285602' in r['whatsapp'] for r in rows)
+    assert all(r['company']=='Seven Star LLC' and r['source']=='https://omansevenstar.com/' for r in rows)
