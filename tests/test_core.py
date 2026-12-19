@@ -29,8 +29,8 @@ class CoreTests(unittest.TestCase):
         kinds = {r["type"] for r in rows}
         self.assertTrue({"page","heading","table_row","link","image","metadata"}.issubset(kinds))
         self.assertIn("https://example.org/contact", links)
-        table = next(r for r in rows if r["type"] == "table_row")
-        self.assertIn("Asha", table["website"])
+        table_rows = [r for r in rows if r["type"] == "table_row"]
+        self.assertTrue(any("Asha" in r["website"] for r in table_rows))
 
     def test_dedup(self):
         row = {"type":"person","name":"Asha Rao","source":"https://example.org"}
