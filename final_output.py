@@ -1,7 +1,7 @@
 import csv, io
 from urllib.parse import urlsplit
 SOCIAL=('linkedin','instagram','facebook','twitter','youtube','whatsapp','tiktok','pinterest','threads','other_social')
-FIELDS=('Record Type','Company Name','Website','Full Name','Designation','Email','Phone','Mobile','Fax',*SOCIAL,'Page Title','Heading','Text Content','Metadata Key','Metadata Value','Link URL','Link Text','Page URL','Image URL','Image Alt Text','Product Name','Product URL','Table Data','Entity Name','Other Content','Source URL','Status')
+FIELDS=('Record Type','Company Name','Website','Full Name','Designation','Email','Phone','Mobile','Fax',*SOCIAL,'Page Title','Heading','Text Content','Metadata Key','Metadata Value','Link URL','Link Text','Page URL','Image URL','Image Alt Text','Product Name','Product URL','Table Data','Entity Name','Other Content','Source URL','Evidence URLs','Status')
 def valid_url(s):
     try:
         p=urlsplit(s); return p.scheme in ('http','https') and bool(p.hostname)
@@ -12,7 +12,7 @@ def format_records(records):
         t=r.get('type',''); n=r.get('name',''); d=r.get('designation',''); w=r.get('website',''); src=r.get('source',''); site=r.get('input_url','')
         if not valid_url(site) and valid_url(src):
             p=urlsplit(src); site=p.scheme+'://'+p.netloc+'/'
-        out=dict.fromkeys(FIELDS,''); out.update({'Record Type':t,'Company Name':r.get('company',''),'Website':site if valid_url(site) else '', 'Email':r.get('email',''),'Phone':r.get('phone',''),'Mobile':r.get('mobile',''),'Fax':r.get('fax',''),'Source URL':src,'Status':r.get('status','')})
+        out=dict.fromkeys(FIELDS,''); out.update({'Record Type':t,'Company Name':r.get('company',''),'Website':site if valid_url(site) else '', 'Email':r.get('email',''),'Phone':r.get('phone',''),'Mobile':r.get('mobile',''),'Fax':r.get('fax',''),'Source URL':src,'Evidence URLs':r.get('evidence_urls') or src,'Status':r.get('status','')})
         for f in SOCIAL: out[f]=r.get(f,'')
         if t=='person': out.update({'Full Name':n,'Designation':d})
         elif t=='page': out.update({'Page Title':n,'Page URL':w if valid_url(w) else src})
