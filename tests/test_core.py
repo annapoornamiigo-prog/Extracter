@@ -21,6 +21,17 @@ class CoreTests(unittest.TestCase):
         rows, _ = parse('<p>sales@example.org</p><a href="mailto:info@example.org">Contact</a>', 'https://example.org')
         self.assertTrue({'sales@example.org','info@example.org'}.issubset({r['email'] for r in rows}))
 
+    def test_general_website_content_extraction(self):
+        html = """<html><head><title>Example site</title><meta name="description" content="Company description"></head>
+        <body><h1>Welcome</h1><table><tr><th>Name</th><th>Role</th></tr><tr><td>Asha</td><td>Manager</td></tr></table>
+        <a href="/contact">Contact</a><img src="/logo.png" alt="Company logo"></body></html>"""
+        rows, links = parse(html, "https://example.org/")
+        kinds = {r["type"] for r in rows}
+        self.assertTrue({"page","heading","table_row","link","image","metadata"}.issubset(kinds))
+        self.assertIn("https://example.org/contact", links)
+        table = next(r for r in rows if r["type"] == "table_row")
+        self.assertIn("Asha", table["website"])
+
     def test_dedup(self):
         row = {"type":"person","name":"Asha Rao","source":"https://example.org"}
         self.assertEqual(len(dedup([row,row.copy()])), 1)
