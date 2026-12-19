@@ -17,6 +17,10 @@ class CoreTests(unittest.TestCase):
         self.assertTrue(any(x["type"] == "company" and x["name"] == "Example Labs" for x in rows))
         self.assertTrue(any(x["type"] == "person" and x["name"] == "Asha Rao" for x in rows))
 
+    def test_plain_and_mailto_email(self):
+        rows, _ = parse('<p>sales@example.org</p><a href="mailto:info@example.org">Contact</a>', 'https://example.org')
+        self.assertTrue({'sales@example.org','info@example.org'}.issubset({r['email'] for r in rows}))
+
     def test_dedup(self):
         row = {"type":"person","name":"Asha Rao","source":"https://example.org"}
         self.assertEqual(len(dedup([row,row.copy()])), 1)
