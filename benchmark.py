@@ -22,5 +22,5 @@ def main():
         with open(a.output,'w',newline='',encoding='utf-8-sig') as f:
             w=csv.DictWriter(f,fieldnames=list(dict.fromkeys(k for r in rows for k in r))); w.writeheader(); w.writerows(rows)
     print(f'Wrote {len(rows)} results to {a.output}. Recall requires supplied ground truth.')
-        print('SUMMARY: '+json.dumps({'sites':len(rows),'people':sum(int(r.get('people_found',0) or 0) for r in rows),'emails':sum(int(r.get('emails_found',0) or 0) for r in rows),'phones':sum(int(r.get('phones_found',0) or 0) for r in rows),'sites_with_errors':sum(bool(r.get('errors')) and r.get('errors')!='[]' for r in rows)},ensure_ascii=False)
+    print('SUMMARY: '+json.dumps({'sites':len(rows),'people':sum(int(r.get('people_found',0) or 0) for r in rows),'emails':sum(int(r.get('emails_found',0) or 0) for r in rows),'phones':sum(int(r.get('phones_found',0) or 0) for r in rows),'sites_with_errors':sum(bool(r.get('errors')) and r.get('errors')!='[]' for r in rows)},ensure_ascii=False))
 if __name__=='__main__': main()
