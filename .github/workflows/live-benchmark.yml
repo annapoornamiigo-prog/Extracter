@@ -26,5 +26,7 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: extractflow-50-site-benchmark
-          path: benchmark_results.csv
+          path: |
+            benchmark_results.csv
+            extracted_records.csv
           if-no-files-found: warn
