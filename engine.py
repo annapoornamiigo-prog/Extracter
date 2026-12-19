@@ -99,13 +99,41 @@ def parse(html,url,region='IN'):
                 source=url,status='JSON-LD '+','.join(types)))
     # Tables are preserved row-by-row, including header labels.
     for ti,table in enumerate(s.select('table')[:100],1):
-        headers=[x.get_text(' ',strip=True)[:250] for x in table.select('tr th')]
-        for ri,tr in enumerate(table.select('tr')[:1000],1):
+        trs=table.select('tr')[:1000]
+        first=trs[0] if trs else None
+        headers=[x.get_text(' ',strip=True)[:250] for x in first.find_all(['th','td'],recursive=False)] if first else []
+        normalized=[re.sub(r'[^a-z0-9]+',' ',h.lower()).strip() for h in headers]
+        def col(*terms):
+            return next((i for i,h in enumerate(normalized) if any(term in h for term in terms)),None)
+        name_i=col('name','employee','contact person','person','staff','member','scientist','director')
+        role_i=col('designation','job title','position','role','title','department')
+        email_i=col('email','e mail','mail id')
+        phone_i=col('phone','telephone','mobile','contact number','tel')
+        company_i=col('company','organization','organisation','laboratory','lab name','firm')
+        for ri,tr in enumerate(trs,1):
             cells=[x.get_text(' ',strip=True)[:1000] for x in tr.find_all(['th','td'],recursive=False)]
             if not cells: continue
-            out.append(row(type='table_row',name=' | '.join(headers)[:500],designation='',company='',
+            out.append(row(type='table_row',name=' | '.join(headers)[:500],designation='',
                 website=json.dumps({'table':ti,'row':ri,'headers':headers,'cells':cells},ensure_ascii=False),
                 source=url,status='HTML table row'))
+            if ri==1 and first and first.find('th'): continue
+            def cell(idx):
+                return cells[idx].strip() if idx is not None and idx<len(cells) else ''
+            person_name=cell(name_i)
+            if person_name and len(person_name.split())>=2 and not EMAIL.fullmatch(person_name) and not re.search(r'\d{4,}',person_name):
+                person_email=cell(email_i)
+                person_phone=cell(phone_i)
+                out.append(row(type='person',name=person_name[:250],designation=cell(role_i)[:250],
+                    company=cell(company_i)[:250],email=person_email if EMAIL.fullmatch(person_email) else '',
+                    phone='; '.join(phones(person_phone,region)) if person_phone else '',source=url,
+                    status='Person extracted from labelled HTML directory table; verify identity and contact ownership'))
+            elif email_i is not None and EMAIL.fullmatch(cell(email_i)):
+                out.append(row(type='email',email=cell(email_i),company=cell(company_i)[:250],source=url,
+                    status='Email extracted from labelled HTML directory table; ownership not inferred'))
+            if phone_i is not None and cell(phone_i):
+                for table_phone in phones(cell(phone_i),region):
+                    out.append(row(type='phone',phone=table_phone,company=cell(company_i)[:250],source=url,
+                        status='Phone extracted from labelled HTML directory table; ownership not inferred'))
     # Headings, visible page text, and metadata.
     for h in s.select('h1,h2,h3,h4,h5,h6')[:250]:
         val=h.get_text(' ',strip=True)
@@ -129,7 +157,7 @@ def parse(html,url,region='IN'):
     teltext=' '.join(a['href'][4:] for a in s.select('a[href^="tel:"]'))
     # Prefer explicit telephone links. Only use visible text when it is adjacent to a phone label,
     # reducing false positives from dates, IDs, prices and other numeric strings.
-    page_phone_text=' '.join(re.findall(r'(?i)(?:phone|telephone|tel\\.?|call|contact)\\s*[:：-]?\\s*([+()\\d ./-]{7,25})', text))
+    page_phone_text=' '.join(re.findall(r'(?i)(?:phone|telephone|tel\.?|call|contact)\s*[:：-]?\s*([+()\d ./-]{7,25})', text))
     for phone in phones(teltext+' '+page_phone_text,region):
         out.append(row(type='phone',phone=phone,source=url,status='Published phone link or labelled number; ownership not inferred'))
     # Preserve internal and external hyperlinks as structured records; crawler separately filters same-origin links.
