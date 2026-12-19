@@ -102,6 +102,14 @@ def parse(html,url,region='IN'):
     for h in s.select('h1,h2,h3,h4,h5,h6')[:250]:
         val=h.get_text(' ',strip=True)
         if val: out.append(row(type='heading',name=val[:500],source=url,status=h.name.upper()))
+    for pi,p in enumerate(s.select('main p, article p, section p, body > p')[:1000],1):
+        val=p.get_text(' ',strip=True)
+        if len(val)>=40:
+            out.append(row(type='text',name=val[:2000],source=url,status=f'Paragraph {pi}'))
+    for li in s.select('main li, article li, body > ul li, body > ol li')[:1000]:
+        val=li.get_text(' ',strip=True)
+        if len(val)>=8:
+            out.append(row(type='list_item',name=val[:1000],source=url,status='Visible list content'))
     for meta in s.select('meta[property],meta[name]')[:300]:
         key=meta.get('property') or meta.get('name'); value=meta.get('content','')
         if key and value: out.append(row(type='metadata',name=key[:250],designation=value[:1000],source=url,status='HTML metadata'))
