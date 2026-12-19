@@ -7,6 +7,7 @@ from exporters import export_csv, export_json, export_xlsx
 from contact_output import clean_contacts, consolidate
 from offline_html import extract_html
 from final_output import export_final
+from raw_recovery import recover_contacts
 from extraction_methods import extract_with_fallback
 
 st.set_page_config(page_title='ExtractFlow',page_icon='🧭',layout='wide')
@@ -108,7 +109,10 @@ if records_key in st.session_state:
     companies=consolidate(export_records,region)
     st.download_button('Download useful contacts CSV',export_csv(clean),'useful_contacts.csv','text/csv')
     st.download_button('Download company summary CSV',export_csv(companies),'company_summary.csv','text/csv')
-    st.download_button('Download final structured CSV',export_final(export_records),'ExtractFlow_Final.csv','text/csv')
+    recovered = recover_contacts(export_records, region)
+    st.caption(f'Secondary recovery: {len(recovered)} labelled contact candidates (not independently verified).')
+    st.download_button('Download recovered contacts CSV',export_final(recovered),'ExtractFlow_recovered.csv','text/csv')
+    st.download_button('Download final structured CSV',export_final(export_records + recovered),'ExtractFlow_Final.csv','text/csv')
     st.download_button('Download raw CSV',export_csv(export_records),'ExtractFlow_raw.csv','text/csv')
     st.download_button('Download JSON',export_json(export_records),'ExtractFlow_web_extraction.json','application/json')
     st.download_button('Download Excel',export_xlsx(export_records),'ExtractFlow_web_extraction.xlsx','application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')
