@@ -1,0 +1,39 @@
+name: Six-company search recovery
+on:
+  push:
+    branches: [modular-extraction]
+    paths: ['.github/workflows/search-recovery-live.yml']
+  workflow_dispatch:
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: pip install -r requirements.txt
+      - run: pytest -q tests/test_search_discovery.py
+      - run: |
+          mkdir -p output
+          python - <<'PY'
+          from search_discovery import recover_indexed
+          from final_output import export_final
+          import pathlib,json
+          sites=[('Seven Star','https://omansevenstar.com/','OM'),('TECS','https://www.tecsintl.com/','OM'),('AAM','https://aamtrading.com/','QA'),('Al Ghaith','https://www.alghaithqatar.com/','QA'),('TRAGS','https://www.tragsqatar.com/','QA'),('Welltown','https://welltown.qa/','QA')]
+          all_rows=[]
+          summary=[]
+          for name,url,region in sites:
+              rows,errors=recover_indexed(url,name,region)
+              all_rows.extend(rows)
+              result=dict(company=name,records=len(rows),emails=len({r['email'] for r in rows if r.get('email')}),phones=len({r['phone'] for r in rows if r.get('phone')}),errors=errors)
+              summary.append(result)
+              print(json.dumps(result),flush=True)
+          pathlib.Path('output/search_candidates.csv').write_bytes(export_final(all_rows))
+          pathlib.Path('output/summary.json').write_text(json.dumps(summary,indent=2))
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: search-recovery-results
+          path: output/
