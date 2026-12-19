@@ -46,6 +46,9 @@ if mode=='Web Extractor':
                         record['status']='Imported HTML; '+record.get('status','')
                     st.session_state['records']=dedup(imported)
                     st.session_state['errors']=[]
+                    st.session_state.pop('active_job',None)
+                    st.session_state.pop('resume_state',None)
+                    st.session_state['offline_import']=True
                     st.success(f'Imported {len(st.session_state["records"])} records.')
                 except Exception as exc:
                     st.error(f'HTML import failed: {exc}')
@@ -56,6 +59,7 @@ else:
 
 records_key='records'; errors_key='errors'
 if st.button('Start / Resume extraction',type='primary',use_container_width=True):
+    st.session_state['offline_import']=False
     all_records=st.session_state.get(records_key,[]); all_errors=st.session_state.get(errors_key,[])
     active=st.session_state.get('active_job'); active_ref=[active]; resume=st.session_state.get('resume_state',{})
     if mode=='Web Extractor':
@@ -91,7 +95,7 @@ if st.button('Start / Resume extraction',type='primary',use_container_width=True
     st.success(f'Job #{active} saved. {len(all_records)} evidence records collected.')
 
 if records_key in st.session_state:
-    verified_records=[verify_record(r, region=region, check_dns=True) for r in st.session_state[records_key]]
+    verified_records=[verify_record(r, region=region, check_dns=not st.session_state.get('offline_import',False)) for r in st.session_state[records_key]]
     df=pd.DataFrame(verified_records)
     st.subheader('Results')
     a,b,c,d=st.columns(4); a.metric('Total extracted records',len(df)); b.metric('People',int((df.type=='person').sum()) if len(df) else 0); c.metric('Companies',int((df.type=='company').sum()) if len(df) else 0); d.metric('Tables / links',int(df.type.isin(['table_row','link']).sum()) if len(df) else 0)
