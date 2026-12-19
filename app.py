@@ -9,8 +9,8 @@ st.set_page_config(page_title='ExtractFlow',page_icon='🧭',layout='wide')
 from auth import require_login
 require_login()
 st.title('🧭 ExtractFlow')
-st.caption('Website contact extraction and professional profile enrichment')
-mode=st.sidebar.radio('Module',['Web Extractor','LinkedIn Extractor'])
+st.caption('Two independent modules: Web Extractor and Employee Identifier')
+mode=st.sidebar.radio('Module',['Web Extractor','Employee Identifier'])
 region=st.sidebar.text_input('Phone country (ISO)','IN').upper().strip() or 'IN'
 limit=st.sidebar.slider('Maximum pages per website',1,100,25)
 render=st.sidebar.selectbox('Rendering engine',['auto','http','playwright','crawl4ai','scrapling'],help='Optional engines require their packages; HTTPX is the baseline.')
@@ -24,10 +24,11 @@ if jobs:
         st.session_state['resume_state']={'queue':q,'visited':v,'settings':settings,'status':status,'mode':saved_mode}
 
 if mode=='Web Extractor':
-    st.subheader('Extract from company websites')
+    st.subheader('Web Extractor — website-level data extraction')
+    st.write('Enter a public website URL. ExtractFlow crawls the submitted site and relevant same-domain pages, then structures page metadata, JSON-LD entities, headings, tables, links, images, published emails and phone numbers. Export all results as CSV, Excel or JSON.')
     urls=st.text_area('Website URLs (one per line)',height=120,placeholder='https://example.com')
 else:
-    st.subheader('LinkedIn profile enrichment')
+    st.subheader('Employee Identifier — profile-assisted enrichment')
     st.info('Uses profile URLs supplied by you and checks the official company website for published business contacts. It does not scrape logged-in LinkedIn pages or access private member data.')
     entries=st.text_area('One profile per line: LinkedIn URL | Full name | Company | Official website',height=150,placeholder='https://www.linkedin.com/in/example | Jane Doe | Example Ltd | https://example.com')
 
@@ -71,8 +72,15 @@ if records_key in st.session_state:
     verified_records=[verify_record(r, region=region, check_dns=True) for r in st.session_state[records_key]]
     df=pd.DataFrame(verified_records)
     st.subheader('Results')
-    a,b,c=st.columns(3); a.metric('Records',len(df)); b.metric('People',int((df.type=='person').sum()) if len(df) else 0); c.metric('Companies',int((df.type=='company').sum()) if len(df) else 0)
-    st.dataframe(df,use_container_width=True,hide_index=True)
+    a,b,c,d=st.columns(4); a.metric('Total extracted records',len(df)); b.metric('People',int((df.type=='person').sum()) if len(df) else 0); c.metric('Companies',int((df.type=='company').sum()) if len(df) else 0); d.metric('Tables / links',int(df.type.isin(['table_row','link']).sum()) if len(df) else 0)
+    if len(df) and 'type' in df:
+        types=sorted(df.type.dropna().unique().tolist())
+        selected_types=st.multiselect('Filter extracted data types',types,default=types)
+        shown=df[df.type.isin(selected_types)]
+    else:
+        shown=df
+    st.dataframe(shown,use_container_width=True,hide_index=True)
+    st.caption('Exports below include all extracted records, regardless of the display filter.')
     st.download_button('Download CSV',df.to_csv(index=False).encode('utf-8-sig'),'ExtractFlow_contacts.csv','text/csv')
     st.download_button('Download JSON',df.to_json(orient='records',indent=2).encode(),'ExtractFlow_contacts.json','application/json')
     buf=io.BytesIO(); df.to_excel(buf,index=False,engine='openpyxl'); st.download_button('Download Excel',buf.getvalue(),'ExtractFlow_contacts.xlsx','application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')
