@@ -33,6 +33,13 @@ def safe_url(url):
         if not ip.is_global: raise ValueError('Non-public network addresses are not allowed')
     return url
 
+class WebsiteChallengeError(RuntimeError):
+    pass
+
+def check_challenge(response):
+    if response.headers.get('cf-mitigated','').lower() == 'challenge':
+        raise WebsiteChallengeError('BLOCKED_CHALLENGE: Cloudflare challenge; use authorized HTML import or request website permission')
+
 def fetch(client,url):
     for _ in range(6):
         safe_url(url)
@@ -41,6 +48,7 @@ def fetch(client,url):
                 loc=r.headers.get('location')
                 if not loc: raise ValueError('Redirect missing destination')
                 url=urljoin(url,loc); continue
+            check_challenge(r)
             r.raise_for_status(); data=bytearray()
             for chunk in r.iter_bytes():
                 data.extend(chunk)
@@ -283,6 +291,9 @@ def crawl(url,limit=15,region='IN',progress=lambda x:None,delay=0.35,render='aut
                 for link in sorted(links, key=lambda x: (0 if re.search(r'contact|leadership|management|team|people|about|directory|staff|support|location|branch',urlsplit(x).path,re.I) else 1, len(x))):
                     lp=urlsplit(link)
                     if (lp.scheme,lp.hostname,lp.port)==origin and (KEY.search(lp.path) or lp.path.lower().endswith('.pdf')) and link not in seen and len(queue)<500: queue.append(link)
+            except WebsiteChallengeError as e:
+                errors.append(f'{u}: {e}')
+                break
             except Exception as e: errors.append(f'{u}: {e}')
             if checkpoint: checkpoint(list(queue), sorted(seen), dedup(results), list(errors))
             time.sleep(max(0,min(delay,3)))
