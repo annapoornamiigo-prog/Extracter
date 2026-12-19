@@ -6,6 +6,8 @@ from engine import crawl,enrich_profile,FIELDS
 from verification import verify_record
 
 st.set_page_config(page_title='ExtractFlow',page_icon='🧭',layout='wide')
+from auth import require_login
+require_login()
 st.title('🧭 ExtractFlow')
 st.caption('Website contact extraction and professional profile enrichment')
 mode=st.sidebar.radio('Module',['Web Extractor','LinkedIn Extractor'])
