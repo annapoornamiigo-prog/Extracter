@@ -19,6 +19,15 @@ class CoreTests(unittest.TestCase):
         self.assertTrue(any(x["type"] == "company" and x["name"] == "Example Labs" for x in rows))
         self.assertTrue(any(x["type"] == "person" and x["name"] == "Asha Rao" for x in rows))
 
+    def test_directory_table_extracts_people_and_contacts(self):
+        html = """<table><tr><th>Name</th><th>Designation</th><th>Email</th><th>Phone</th></tr>
+        <tr><td>Asha Rao</td><td>Quality Manager</td><td>asha@example.org</td><td>+91 9876543210</td></tr></table>"""
+        rows, _ = parse(html, "https://example.org/team")
+        people = [r for r in rows if r["type"] == "person"]
+        self.assertTrue(any(r["name"] == "Asha Rao" and r["designation"] == "Quality Manager" for r in people))
+        self.assertTrue(any(r["type"] == "email" and r["email"] == "asha@example.org" for r in rows))
+        self.assertTrue(any(r["type"] == "phone" for r in rows))
+
     def test_plain_and_mailto_email(self):
         rows, _ = parse('<p>sales@example.org</p><a href="mailto:info@example.org">Contact</a>', 'https://example.org')
         self.assertTrue({'sales@example.org','info@example.org'}.issubset({r['email'] for r in rows}))
