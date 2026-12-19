@@ -1,0 +1,25 @@
+name: MIIGO 10-company extraction
+on:
+  push:
+    paths:
+      - '.github/workflows/miigo-test.yml'
+      - 'benchmark_miigo_10.csv'
+  workflow_dispatch:
+jobs:
+  extraction:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install -r requirements.txt
+      - run: python benchmark.py benchmark_miigo_10.csv --max-sites 10 --pages 20 --render http --output benchmark_results.csv
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: miigo-10-company-results
+          path: |
+            benchmark_results.csv
+            extracted_records.csv
